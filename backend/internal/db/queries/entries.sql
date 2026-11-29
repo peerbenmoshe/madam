@@ -113,3 +113,32 @@ RETURNING
 DELETE FROM entries
 WHERE user_id = sqlc.arg(user_id)
   AND entry_date = sqlc.arg(entry_date);
+
+-- name: GetMostRecentEarlierEntry :one
+-- GetMostRecentEarlierEntry returns the date and bleeding level of the
+-- user's latest entry strictly before the given date, however long before:
+-- no cut-off, and days without an entry are skipped over. No row means
+-- there is no earlier entry. It is the one lookback both bleeding rules use
+-- (docs/fam-rules.md §6.1, §6.3), passed to fam as a one-entry history. The
+-- primary key (user_id, entry_date) serves it. Run it through
+-- Store.InUserTx: Row Level Security hides every other user's rows even if
+-- the user_id asked for is someone else's.
+SELECT entry_date, bleeding
+FROM entries
+WHERE user_id = sqlc.arg(user_id)
+  AND entry_date < sqlc.arg(before)
+ORDER BY entry_date DESC
+LIMIT 1;
+
+-- name: GetFirstEntryDate :one
+-- GetFirstEntryDate returns the date of the user's earliest entry, where an
+-- unknown-start cycle begins (docs/fam-rules.md §5.2). No row means she has
+-- no entries. ORDER BY ... LIMIT 1 rather than MIN(), so "none" is no row,
+-- as in GetMostRecentEarlierEntry, not a NULL. Run it through
+-- Store.InUserTx: Row Level Security hides every other user's rows even if
+-- the user_id asked for is someone else's.
+SELECT entry_date
+FROM entries
+WHERE user_id = sqlc.arg(user_id)
+ORDER BY entry_date
+LIMIT 1;

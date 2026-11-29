@@ -90,6 +90,61 @@ func (q *Queries) GetEntry(ctx context.Context, arg GetEntryParams) (Entry, erro
 	return i, err
 }
 
+const getFirstEntryDate = `-- name: GetFirstEntryDate :one
+SELECT entry_date
+FROM entries
+WHERE user_id = $1
+ORDER BY entry_date
+LIMIT 1
+`
+
+// GetFirstEntryDate returns the date of the user's earliest entry, where an
+// unknown-start cycle begins (docs/fam-rules.md §5.2). No row means she has
+// no entries. ORDER BY ... LIMIT 1 rather than MIN(), so "none" is no row,
+// as in GetMostRecentEarlierEntry, not a NULL. Run it through
+// Store.InUserTx: Row Level Security hides every other user's rows even if
+// the user_id asked for is someone else's.
+func (q *Queries) GetFirstEntryDate(ctx context.Context, userID pgtype.UUID) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getFirstEntryDate, userID)
+	var entry_date pgtype.Date
+	err := row.Scan(&entry_date)
+	return entry_date, err
+}
+
+const getMostRecentEarlierEntry = `-- name: GetMostRecentEarlierEntry :one
+SELECT entry_date, bleeding
+FROM entries
+WHERE user_id = $1
+  AND entry_date < $2
+ORDER BY entry_date DESC
+LIMIT 1
+`
+
+type GetMostRecentEarlierEntryParams struct {
+	UserID pgtype.UUID
+	Before pgtype.Date
+}
+
+type GetMostRecentEarlierEntryRow struct {
+	EntryDate pgtype.Date
+	Bleeding  BleedingLevel
+}
+
+// GetMostRecentEarlierEntry returns the date and bleeding level of the
+// user's latest entry strictly before the given date, however long before:
+// no cut-off, and days without an entry are skipped over. No row means
+// there is no earlier entry. It is the one lookback both bleeding rules use
+// (docs/fam-rules.md §6.1, §6.3), passed to fam as a one-entry history. The
+// primary key (user_id, entry_date) serves it. Run it through
+// Store.InUserTx: Row Level Security hides every other user's rows even if
+// the user_id asked for is someone else's.
+func (q *Queries) GetMostRecentEarlierEntry(ctx context.Context, arg GetMostRecentEarlierEntryParams) (GetMostRecentEarlierEntryRow, error) {
+	row := q.db.QueryRow(ctx, getMostRecentEarlierEntry, arg.UserID, arg.Before)
+	var i GetMostRecentEarlierEntryRow
+	err := row.Scan(&i.EntryDate, &i.Bleeding)
+	return i, err
+}
+
 const upsertEntry = `-- name: UpsertEntry :one
 INSERT INTO entries (
     user_id,
