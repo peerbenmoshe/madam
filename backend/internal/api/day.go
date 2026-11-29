@@ -23,8 +23,8 @@ import (
 //	PUT    /api/days/2026-11-15         save the day's entry, new or existing
 //	DELETE /api/days/2026-11-15/entry   delete the day's entry
 //
-// DELETE has "/entry" in its path because the entry is all it deletes. From
-// Slice 5 a day can also be the start of a cycle, and that stays.
+// DELETE has "/entry" in its path because the entry is all it deletes. A
+// day can also be the start of a cycle, and that stays.
 //
 // The rules about what an entry may hold are internal/fam's and are
 // written in docs/fam-rules.md §9. This file reads the request, asks them,
@@ -102,6 +102,8 @@ type dayResponse struct {
 	FixedTime string `json:"fixed_time"`
 	// Entry is null on a day with no entry.
 	Entry *entryResponse `json:"entry"`
+	// Cycle is what the screen says about cycles (day_cycle.go).
+	Cycle cycleResponse `json:"cycle"`
 }
 
 // entryResponse is an entry as the page receives it: the same fields as
@@ -152,15 +154,19 @@ func handleGetDay(store UserStore, now func() time.Time) http.HandlerFunc {
 			if err != nil {
 				return err
 			}
+			cycle, err := readCycle(ctx, q, id, account.startUnknown, date)
+			if err != nil {
+				return err
+			}
 			row, err := q.GetEntry(ctx, db.GetEntryParams{UserID: id, EntryDate: db.DateToPg(date)})
 			if errors.Is(err, pgx.ErrNoRows) {
-				res = dayResponseFor(date, account, nil)
+				res = dayResponseFor(date, account, cycle, nil)
 				return nil
 			}
 			if err != nil {
 				return fmt.Errorf("read the entry: %w", err)
 			}
-			return answerWithRow(&res, date, account, row)
+			return answerWithRow(&res, date, account, cycle, row)
 		})
 		if err != nil {
 			writeDayFailure(ctx, w, "get day", err)
@@ -214,9 +220,14 @@ func handlePutDay(store UserStore, now func() time.Time) http.HandlerFunc {
 			if err != nil {
 				return fmt.Errorf("save the entry: %w", err)
 			}
-			// Answered from the row the database returned, not from the
-			// request: what is stored is what she is shown.
-			return answerWithRow(&res, date, account, row)
+			// Answered from what is stored, read after the write, not from
+			// the request: what is stored is what she is shown. A first
+			// entry, saved, can move the day into an unknown-start cycle.
+			cycle, err := readCycle(ctx, q, id, account.startUnknown, date)
+			if err != nil {
+				return err
+			}
+			return answerWithRow(&res, date, account, cycle, row)
 		})
 		if err != nil {
 			writeDayFailure(ctx, w, "put day", err)
@@ -284,6 +295,8 @@ func userAndDate(ctx context.Context, w http.ResponseWriter, r *http.Request, no
 type dayAccount struct {
 	unit      db.TemperatureUnit
 	fixedTime fam.Minutes
+	// startUnknown is onboarding's "I don't know" (fam-rules §5.2).
+	startUnknown bool
 }
 
 // readDayAccount reads the account's unit and the fixed measurement time
@@ -304,7 +317,11 @@ func readDayAccount(ctx context.Context, q *db.Queries, id pgtype.UUID, date fam
 	if err != nil {
 		return dayAccount{}, fmt.Errorf("the measurement times: %w", err)
 	}
-	return dayAccount{unit: user.TemperatureUnit, fixedTime: schedule.FixedTime(date)}, nil
+	return dayAccount{
+		unit:         user.TemperatureUnit,
+		fixedTime:    schedule.FixedTime(date),
+		startUnknown: user.CycleStartUnknown,
+	}, nil
 }
 
 // onboardedUser reads the account's users row. It returns errNotOnboarded
@@ -325,12 +342,12 @@ func onboardedUser(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.User,
 }
 
 // answerWithRow fills res with the day's answer for an entry row.
-func answerWithRow(res *dayResponse, date fam.Date, account dayAccount, row db.Entry) error {
+func answerWithRow(res *dayResponse, date fam.Date, account dayAccount, cycle cycleResponse, row db.Entry) error {
 	values, err := db.EntryFromRow(row)
 	if err != nil {
 		return fmt.Errorf("the entry's row: %w", err)
 	}
-	*res = dayResponseFor(date, account, &values)
+	*res = dayResponseFor(date, account, cycle, &values)
 	return nil
 }
 
@@ -348,8 +365,8 @@ func writeDayFailure(ctx context.Context, w http.ResponseWriter, what string, er
 
 // dayResponseFor builds the answer for a day. entry is nil for a day
 // without one.
-func dayResponseFor(date fam.Date, account dayAccount, entry *db.EntryValues) dayResponse {
-	res := dayResponse{Date: date.String(), FixedTime: account.fixedTime.String()}
+func dayResponseFor(date fam.Date, account dayAccount, cycle cycleResponse, entry *db.EntryValues) dayResponse {
+	res := dayResponse{Date: date.String(), FixedTime: account.fixedTime.String(), Cycle: cycle}
 	if entry == nil {
 		return res
 	}
