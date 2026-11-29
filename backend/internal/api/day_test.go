@@ -416,7 +416,7 @@ func TestDayResponseInFahrenheit(t *testing.T) {
 		{db.TemperatureUnitFahrenheit, temperatureResponse{Hundredths: 9791, Unit: "fahrenheit"}},
 		{db.TemperatureUnitCelsius, temperatureResponse{Hundredths: 3662, Unit: "celsius"}},
 	} {
-		res := dayResponseFor(date, dayAccount{unit: tc.unit, fixedTime: 7 * 60}, &entry)
+		res := dayResponseFor(date, dayAccount{unit: tc.unit, fixedTime: 7 * 60}, cycleResponse{}, &entry)
 		if res.Entry == nil || res.Entry.Temperature == nil || *res.Entry.Temperature != tc.want {
 			t.Errorf("%s: temperature = %+v, want %+v", tc.unit, res.Entry.Temperature, tc.want)
 		}
@@ -503,6 +503,16 @@ const (
 		`"intercourse":null,"notes":null}`
 )
 
+// The "cycle" of an account that onboard made: "I don't know", and no
+// cycle start (fam-rules §5.2). Before her first entry, or with none, a
+// date is in no cycle; from it on, in the unknown-start cycle. start_number
+// is 1 with no start at all. No test that uses them has a bleeding entry
+// before the date it reads, so the suggestion stands.
+const (
+	cycleOutside = `{"day":{"kind":"outside"},"is_start":false,"start_number":1,"suggest_if_bleeding":true}`
+	cycleUnknown = `{"day":{"kind":"unknown"},"is_start":false,"start_number":1,"suggest_if_bleeding":true}`
+)
+
 // TestDaySaveAndRead saves a day and reads it back, through the API and
 // from the database: the whole entry, then a second save of the same date
 // (AC-4: one entry per date).
@@ -515,14 +525,17 @@ func TestDaySaveAndRead(t *testing.T) {
 
 	t.Run("a day with no entry", func(t *testing.T) {
 		rec := sendDay(t, s.router, http.MethodGet, path, token, "", nil)
-		wantDay(t, rec, `{"date":"2026-11-14","fixed_time":"06:30","entry":null}`)
+		wantDay(t, rec, `{"date":"2026-11-14","fixed_time":"06:30","entry":null,"cycle":`+cycleOutside+`}`)
 		if _, found := storedEntry(t, s.store, a, dayToday); found {
 			t.Error("reading a day created an entry")
 		}
 	})
 
 	t.Run("every field, saved and read back", func(t *testing.T) {
-		want := `{"date":"2026-11-14","fixed_time":"06:30","entry":` + fullEntryAnswered + `}`
+		// Her first entry: from now on the date is in the unknown-start
+		// cycle, shown "?" (AC-12), and PUT's answer, read after the write,
+		// says so already.
+		want := `{"date":"2026-11-14","fixed_time":"06:30","entry":` + fullEntryAnswered + `,"cycle":` + cycleUnknown + `}`
 		// The charset is what a browser's fetch may add.
 		rec := sendDay(t, s.router, http.MethodPut, path, token, entryBody(fullEntrySent),
 			map[string]string{"Content-Type": "application/json; charset=utf-8"})
@@ -553,7 +566,7 @@ func TestDaySaveAndRead(t *testing.T) {
 	// Every field the second save leaves out is emptied, not kept.
 	t.Run("a second save of the date replaces the first", func(t *testing.T) {
 		before, _ := storedEntry(t, s.store, a, dayToday)
-		want := `{"date":"2026-11-14","fixed_time":"06:30","entry":` + emptyEntryAnswered + `}`
+		want := `{"date":"2026-11-14","fixed_time":"06:30","entry":` + emptyEntryAnswered + `,"cycle":` + cycleUnknown + `}`
 		rec := sendDay(t, s.router, http.MethodPut, path, token, entryBody(required, codeNoTemperature), nil)
 		wantDay(t, rec, want)
 		wantDay(t, sendDay(t, s.router, http.MethodGet, path, token, "", nil), want)
@@ -574,7 +587,7 @@ func TestDaySaveAndRead(t *testing.T) {
 	t.Run("an empty text is stored as none", func(t *testing.T) {
 		rec := sendDay(t, s.router, http.MethodPut, path, token,
 			entryBody(required+`,"notes":"","secretion_description":""`, codeNoTemperature), nil)
-		wantDay(t, rec, `{"date":"2026-11-14","fixed_time":"06:30","entry":`+emptyEntryAnswered+`}`)
+		wantDay(t, rec, `{"date":"2026-11-14","fixed_time":"06:30","entry":`+emptyEntryAnswered+`,"cycle":`+cycleUnknown+`}`)
 		row, _ := storedEntry(t, s.store, a, dayToday)
 		if row.Notes.Valid || row.SecretionDescription.Valid {
 			t.Errorf("stored notes %+v and description %+v, want both NULL", row.Notes, row.SecretionDescription)
@@ -620,7 +633,8 @@ func TestDaySaveAndRead(t *testing.T) {
 	t.Run("a date years back", func(t *testing.T) {
 		old := "/api/days/2020-01-01"
 		wantDay(t, sendDay(t, s.router, http.MethodGet, old, token, "", nil),
-			`{"date":"2020-01-01","fixed_time":"06:30","entry":null}`)
+			// Before her first entry (14 November): in no cycle.
+			`{"date":"2020-01-01","fixed_time":"06:30","entry":null,"cycle":`+cycleOutside+`}`)
 		rec := sendDay(t, s.router, http.MethodPut, old, token, entryBody(celsius("3662")), nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
@@ -705,7 +719,8 @@ func TestDayQuestions(t *testing.T) {
 		}
 
 		rec = sendDay(t, s.router, http.MethodPut, otherPath, token, entryBody(required, codeNoTemperature), nil)
-		wantDay(t, rec, `{"date":"2026-11-13","fixed_time":"07:00","entry":`+emptyEntryAnswered+`}`)
+		// Now her first entry, a day before the 14th's.
+		wantDay(t, rec, `{"date":"2026-11-13","fixed_time":"07:00","entry":`+emptyEntryAnswered+`,"cycle":`+cycleUnknown+`}`)
 		row, found := storedEntry(t, s.store, a, other)
 		if !found || row.TemperatureMilliC.Valid || row.MeasuredAt.Valid {
 			t.Errorf("stored: found %v, temperature %+v, time %+v; want an entry with neither", found, row.TemperatureMilliC, row.MeasuredAt)
@@ -804,7 +819,7 @@ func TestDayIsolation(t *testing.T) {
 	path := "/api/days/" + dayToday
 
 	// B's entry, which nothing A does may show or change.
-	wantB := `{"date":"2026-11-14","fixed_time":"08:15","entry":` + fullEntryAnswered + `}`
+	wantB := `{"date":"2026-11-14","fixed_time":"08:15","entry":` + fullEntryAnswered + `,"cycle":` + cycleUnknown + `}`
 	wantDay(t, sendDay(t, s.router, http.MethodPut, path, tokenB, entryBody(fullEntrySent), nil), wantB)
 	bStored, _ := storedEntry(t, s.store, b, dayToday)
 
@@ -816,8 +831,10 @@ func TestDayIsolation(t *testing.T) {
 		}
 	}
 	// What A must see on a day she has no entry for: nothing of B's, and
-	// her own fixed time, not B's.
-	const aEmpty = `{"date":"2026-11-14","fixed_time":"06:30","entry":null}`
+	// her own fixed time, not B's. And no cycle: A has no entries, so B's
+	// first entry on this date, had it reached A's lookbacks, would put the
+	// date in an unknown-start cycle.
+	const aEmpty = `{"date":"2026-11-14","fixed_time":"06:30","entry":null,"cycle":` + cycleOutside + `}`
 
 	t.Run("I1: A reads B's date and finds no entry", func(t *testing.T) {
 		wantDay(t, sendDay(t, s.router, http.MethodGet, path, tokenA, "", nil), aEmpty)
@@ -1003,8 +1020,10 @@ func TestDeleteEntry(t *testing.T) {
 	token := s.token(a)
 	const before, middle = "2026-11-12", "2026-11-13"
 	path := func(date string) string { return "/api/days/" + date + "/entry" }
+	// A deleted entry leaves the day in the unknown-start cycle: the 12th
+	// is still her first entry.
 	emptyDay := func(date string) string {
-		return `{"date":"` + date + `","fixed_time":"06:30","entry":null}`
+		return `{"date":"` + date + `","fixed_time":"06:30","entry":null,"cycle":` + cycleUnknown + `}`
 	}
 
 	for _, date := range []string{before, middle, dayToday} {
