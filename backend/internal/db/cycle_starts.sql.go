@@ -29,6 +29,48 @@ func (q *Queries) CreateCycleStart(ctx context.Context, arg CreateCycleStartPara
 	return err
 }
 
+const deleteCycleStart = `-- name: DeleteCycleStart :exec
+DELETE FROM cycle_starts
+WHERE user_id = $1
+  AND start_date = $2
+`
+
+type DeleteCycleStartParams struct {
+	UserID    pgtype.UUID
+	StartDate pgtype.Date
+}
+
+// DeleteCycleStart makes start_date no longer a cycle start for the user.
+// A date that isn't one changes nothing and is not an error. Run it through
+// Store.InUserTx: Row Level Security lets a request delete no row but its
+// own.
+func (q *Queries) DeleteCycleStart(ctx context.Context, arg DeleteCycleStartParams) error {
+	_, err := q.db.Exec(ctx, deleteCycleStart, arg.UserID, arg.StartDate)
+	return err
+}
+
+const ensureCycleStart = `-- name: EnsureCycleStart :exec
+INSERT INTO cycle_starts (user_id, start_date)
+VALUES ($1, $2)
+ON CONFLICT (user_id, start_date) DO NOTHING
+`
+
+type EnsureCycleStartParams struct {
+	UserID    pgtype.UUID
+	StartDate pgtype.Date
+}
+
+// EnsureCycleStart makes start_date a cycle start for the user, and does
+// nothing if it already is one: the day screen's switch turned on, saved
+// again or not (docs/data-model.md §4.3). Only a row with this user_id can
+// conflict, because the conflict is on (user_id, start_date). Run it
+// through Store.InUserTx: the policy's WITH CHECK refuses any user_id but
+// the request's.
+func (q *Queries) EnsureCycleStart(ctx context.Context, arg EnsureCycleStartParams) error {
+	_, err := q.db.Exec(ctx, ensureCycleStart, arg.UserID, arg.StartDate)
+	return err
+}
+
 const listCycleStarts = `-- name: ListCycleStarts :many
 SELECT start_date
 FROM cycle_starts
