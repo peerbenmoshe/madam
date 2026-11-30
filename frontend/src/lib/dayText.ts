@@ -67,6 +67,26 @@ export type Entry = {
   notes: string | null;
 };
 
+// Where a date falls among her cycles (docs/fam-rules.md §5): in a cycle
+// with a known start, in the unknown-start cycle, or in none.
+export type CycleDay =
+  | { kind: "in_cycle"; number: number; day: number }
+  | { kind: "unknown" }
+  | { kind: "outside" };
+
+// What the server says about a day's cycle (backend/internal/api/
+// day_cycle.go). Every answer here is worked out by the server; the page
+// only words them.
+export type DayCycle = {
+  day: CycleDay;
+  // The date is a cycle start.
+  is_start: boolean;
+  // The number a cycle starting on this date has, or would have.
+  start_number: number;
+  // Whether saving this date with bleeding would suggest a new cycle.
+  suggest_if_bleeding: boolean;
+};
+
 // GET /api/days/{date}, and PUT's answer.
 export type Day = {
   date: string;
@@ -74,11 +94,13 @@ export type Day = {
   fixed_time: string;
   // null on a day with no entry.
   entry: Entry | null;
+  cycle: DayCycle;
 };
 
 // The questions the server may want answered before it saves. The name is
 // the error's code, and what goes into `confirmed` on "yes".
-export type QuestionName = "no_temperature" | "unusual_temperature";
+export type QuestionName =
+  "no_temperature" | "unusual_temperature" | "bleeding_stopped";
 
 // The body of PUT /api/days/{date}.
 export type DayBody = { entry: Entry; confirmed: QuestionName[] };
@@ -133,6 +155,10 @@ export const INTERCOURSE_LABEL = "Intercourse";
 
 export const SAVE = "Save entry";
 export const SAVED = "Entry saved";
+// A start saved on its own, on a day without an entry: the toast names
+// what was done (docs/design-brief.md §7).
+export const CYCLE_START_SAVED = "Cycle start saved";
+export const CYCLE_START_REMOVED = "Cycle start removed";
 export const DELETE = "Delete entry";
 export const DELETED = "Entry deleted";
 export const GO_TO_TODAY = "Go to today's entry";
@@ -228,6 +254,52 @@ export function amountFrom(text: AmountText | null): number | null {
 // of any other day. today is the device's date.
 export function dayTitle(date: string, today: string): string {
   return date === today ? TITLE_TODAY : formatDateLong(date);
+}
+
+// cycleLine is the line under the title: "Cycle 4, day 8", or "Cycle ?
+// (start unknown), day ?" in the unknown-start cycle (docs/fam-rules.md
+// §5.2's spellings), or null for no line, outside any cycle (§5.3).
+export function cycleLine(cycle: DayCycle): string | null {
+  switch (cycle.day.kind) {
+    case "in_cycle":
+      return `Cycle ${cycle.day.number}, day ${cycle.day.day}`;
+    case "unknown":
+      return "Cycle ? (start unknown), day ?";
+    case "outside":
+      return null;
+  }
+}
+
+// cycleStartMessage is the line above the cycle-start switch, or null for
+// none (and no frame). It is docs/design-brief.md §6.3's table, looked up
+// from the switch (on), the chosen Bleeding button and the day as the
+// server answered it:
+//
+//   on,  not a start                  "Cycle 5 will start on 08/11/2026
+//                                      when you save."
+//   off, a start                      "01/11/2026 will no longer start a
+//                                      cycle when you save."
+//   off, not a start, Bleeding, and   "You logged bleeding. If your period
+//     the server would suggest one     started on this day, turn this on."
+//
+// It compares and computes nothing: whether a cycle is suggested, and its
+// number, are the server's (docs/tech-stack.md §1.3).
+export function cycleStartMessage(
+  on: boolean,
+  bleeding: Bleeding,
+  day: Pick<Day, "date" | "cycle">,
+): string | null {
+  const { cycle } = day;
+  if (on && !cycle.is_start) {
+    return `Cycle ${cycle.start_number} will start on ${formatDate(day.date)} when you save.`;
+  }
+  if (!on && cycle.is_start) {
+    return `${formatDate(day.date)} will no longer start a cycle when you save.`;
+  }
+  if (!on && bleeding === "bleeding" && cycle.suggest_if_bleeding) {
+    return "You logged bleeding. If your period started on this day, turn this on.";
+  }
+  return null;
 }
 
 // Shown when a day that was opened as today is still on screen the next
@@ -416,15 +488,34 @@ export function questionFor(name: QuestionName, form: DayForm): Ask {
         no: "No, fix it",
       };
     }
+    // Asked when the entry is none or spotting and her most recent earlier
+    // entry was bleeding (docs/fam-rules.md §6.3).
+    case "bleeding_stopped":
+      return {
+        name,
+        question: "Did bleeding stop?",
+        yes: "Yes, it stopped",
+        no: "No",
+      };
   }
 }
 
 // deleteQuestion is the question in Save's place before an entry is
 // deleted. Unlike the others it is the page's own, never the server's.
-// "yes" deletes. date is "YYYY-MM-DD".
-export function deleteQuestion(date: string): Omit<Ask, "name"> {
+// "yes" deletes. date is "YYYY-MM-DD", and cycle what the server said about
+// that day, if known.
+//
+// Deleting an entry leaves the day's cycle start (docs/tech-stack.md §3),
+// so on a start the question says so: she mustn't think the cycle went too.
+export function deleteQuestion(
+  date: string,
+  cycle?: DayCycle,
+): Omit<Ask, "name"> {
+  const stays = cycle?.is_start
+    ? ` Cycle ${cycle.start_number} still starts on this day.`
+    : "";
   return {
-    question: `Delete the entry for ${formatDate(date)}? This can't be undone.`,
+    question: `Delete the entry for ${formatDate(date)}? This can't be undone.${stays}`,
     yes: DELETE,
     no: "Keep it",
   };
@@ -465,6 +556,7 @@ export function dayFailure(failure: {
   switch (failure.code) {
     case "no_temperature":
     case "unusual_temperature":
+    case "bleeding_stopped":
       return { kind: "ask", name: failure.code };
     case "not_onboarded":
       return { kind: "notOnboarded" };
