@@ -4,6 +4,8 @@ import { test } from "node:test";
 
 const {
   AMOUNT_OPTIONS,
+  CYCLE_START_REMOVED,
+  CYCLE_START_SAVED,
   DELETE,
   DELETED,
   DESCRIPTION_TOO_LONG,
@@ -15,6 +17,8 @@ const {
   SYMPTOM_OPTIONS,
   amountFrom,
   amountText,
+  cycleLine,
+  cycleStartMessage,
   deleteQuestion,
   hasExtraValues,
   NO_ENTRY_YET,
@@ -337,7 +341,116 @@ test("the delete question, in the words of design-brief §6.3", () => {
   assert.equal(DELETED, "Entry deleted");
 });
 
-test("the two questions, in the words of design-brief §7", () => {
+// What GET says about a day's cycle (backend/internal/api/day_cycle.go).
+// 08/11/2026 is day 8 of cycle 4, and a start on it would begin cycle 5.
+const IN_CYCLE = {
+  day: { kind: "in_cycle", number: 4, day: 8 },
+  is_start: false,
+  start_number: 5,
+  suggest_if_bleeding: true,
+};
+// 01/11/2026 starts cycle 4.
+const A_START = {
+  day: { kind: "in_cycle", number: 4, day: 1 },
+  is_start: true,
+  start_number: 4,
+  suggest_if_bleeding: false,
+};
+
+test("the line under the title, in the words of design-brief §6.3", () => {
+  assert.equal(cycleLine(IN_CYCLE), "Cycle 4, day 8");
+  assert.equal(
+    cycleLine({ ...IN_CYCLE, day: { kind: "unknown" }, start_number: 1 }),
+    "Cycle ? (start unknown), day ?",
+  );
+  // Outside any cycle: no line at all (fam-rules §5.3).
+  assert.equal(
+    cycleLine({ ...IN_CYCLE, day: { kind: "outside" }, start_number: 1 }),
+    null,
+  );
+});
+
+// design-brief §6.3's table, row by row. The page only compares: whether a
+// new cycle is suggested, and its number, are the server's.
+test("the switch's message: turned on, on a day that isn't a start", () => {
+  const day = { date: "2026-11-08", cycle: IN_CYCLE };
+  const will = "Cycle 5 will start on 08/11/2026 when you save.";
+  // "Either": whatever Bleeding says.
+  for (const bleeding of ["none", "spotting", "bleeding"]) {
+    assert.equal(cycleStartMessage(true, bleeding, day), will, bleeding);
+  }
+  // Before every start, the unknown-start cycle included, it is cycle 1.
+  assert.equal(
+    cycleStartMessage(true, "none", {
+      date: "2025-12-20",
+      cycle: { ...IN_CYCLE, day: { kind: "unknown" }, start_number: 1 },
+    }),
+    "Cycle 1 will start on 20/12/2025 when you save.",
+  );
+});
+
+test("the switch's message: turned off, on a day that is a start", () => {
+  const day = { date: "2026-11-01", cycle: A_START };
+  for (const bleeding of ["none", "spotting", "bleeding"]) {
+    assert.equal(
+      cycleStartMessage(false, bleeding, day),
+      "01/11/2026 will no longer start a cycle when you save.",
+      bleeding,
+    );
+  }
+});
+
+test("the switch's message: the suggestion, only for Bleeding and only when the server makes it", () => {
+  const day = { date: "2026-11-08", cycle: IN_CYCLE };
+  // AC-5: Bleeding chosen, and the server says it would suggest.
+  assert.equal(
+    cycleStartMessage(false, "bleeding", day),
+    "You logged bleeding. If your period started on this day, turn this on.",
+  );
+  // AC-5: Spotting never suggests, and neither does None.
+  assert.equal(cycleStartMessage(false, "spotting", day), null);
+  assert.equal(cycleStartMessage(false, "none", day), null);
+  // AC-6: the server says no (the entry before was bleeding).
+  assert.equal(
+    cycleStartMessage(false, "bleeding", {
+      ...day,
+      cycle: { ...IN_CYCLE, suggest_if_bleeding: false },
+    }),
+    null,
+  );
+});
+
+test("the switch's message: nothing when the switch says what is stored", () => {
+  // On, and already a start: saving changes nothing about it.
+  for (const bleeding of ["none", "spotting", "bleeding"]) {
+    assert.equal(
+      cycleStartMessage(true, bleeding, { date: "2026-11-01", cycle: A_START }),
+      null,
+      bleeding,
+    );
+  }
+});
+
+test("the toasts of a start saved on its own, by design-brief §7's rule", () => {
+  assert.equal(CYCLE_START_SAVED, "Cycle start saved");
+  assert.equal(CYCLE_START_REMOVED, "Cycle start removed");
+});
+
+test("the delete question says that a start stays", () => {
+  assert.deepEqual(deleteQuestion("2026-11-01", A_START), {
+    question:
+      "Delete the entry for 01/11/2026? This can't be undone. Cycle 4 still starts on this day.",
+    yes: "Delete entry",
+    no: "Keep it",
+  });
+  // Not a start, or not known: as before.
+  assert.equal(
+    deleteQuestion("2026-11-08", IN_CYCLE).question,
+    "Delete the entry for 08/11/2026? This can't be undone.",
+  );
+});
+
+test("the three questions, in the words of design-brief §7", () => {
   const form = { ...dayFormFrom(EMPTY_DAY), temperature: "34,2" };
   assert.deepEqual(questionFor("no_temperature", form), {
     name: "no_temperature",
@@ -352,6 +465,13 @@ test("the two questions, in the words of design-brief §7", () => {
     yes: "Yes, save it",
     no: "No, fix it",
   });
+  // AC-7.
+  assert.deepEqual(questionFor("bleeding_stopped", form), {
+    name: "bleeding_stopped",
+    question: "Did bleeding stop?",
+    yes: "Yes, it stopped",
+    no: "No",
+  });
 });
 
 test("dayFailure: what each answer of the server means for her", () => {
@@ -363,6 +483,10 @@ test("dayFailure: what each answer of the server means for her", () => {
   assert.deepEqual(read(409, "unusual_temperature", "temperature"), {
     kind: "ask",
     name: "unusual_temperature",
+  });
+  assert.deepEqual(read(409, "bleeding_stopped", "bleeding"), {
+    kind: "ask",
+    name: "bleeding_stopped",
   });
   assert.deepEqual(read(409, "not_onboarded"), { kind: "notOnboarded" });
   assert.deepEqual(read(422, "temperature_out_of_range", "temperature"), {
