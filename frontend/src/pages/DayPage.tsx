@@ -22,7 +22,6 @@ import {
   CELSIUS,
   CERVIX_LABEL,
   CYCLE_START_LABEL,
-  CYCLE_START_NOT_YET,
   DATE_LABEL,
   DELETE,
   DELETED,
@@ -46,7 +45,6 @@ import {
   POSITION_LABEL,
   POSITION_OPTIONS,
   SAVE,
-  SAVED,
   SECRETION_LABEL,
   SECRETION_OPTIONS,
   SENSATION_LABEL,
@@ -58,6 +56,8 @@ import {
   TEMPERATURE_LABEL,
   amountFrom,
   amountText,
+  cycleLine,
+  cycleStartMessage,
   dateProblem,
   dayBody,
   dayFailure,
@@ -69,6 +69,7 @@ import {
   liveLine,
   otherDayNotice,
   questionFor,
+  savedMessage,
 } from "../lib/dayText.ts";
 import type {
   Ask,
@@ -81,9 +82,9 @@ import { navigate } from "../lib/router.ts";
 import { HOME, dayPath } from "../lib/routes.ts";
 import { useToday } from "../lib/useToday.ts";
 
-// One day of her chart (docs/design-brief.md §6.3): the date, the
-// temperature and its time, the cycle-start switch (shown, not usable
-// until Slice 5), bleeding, secretion, disturbances, notes, "Show all
+// One day of her chart (docs/design-brief.md §6.3): the date, the cycle
+// it falls in, the temperature and its time, the cycle-start switch and
+// what it has to say, bleeding, secretion, disturbances, notes, "Show all
 // fields", Delete on a day that has an entry, and a Save that stays at the
 // bottom of the screen.
 //
@@ -127,7 +128,8 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   // The question in Save's place, and the ones already answered "yes" for
-  // this form. Any change to the form forgets both.
+  // this form. Any change to the form forgets both; "No" forgets only the
+  // question, since a change comes next.
   const [asking, setAsking] = useState<Ask | null>(null);
   const [confirmed, setConfirmed] = useState<QuestionName[]>([]);
   // The delete question is in Save's place.
@@ -197,7 +199,11 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
     };
   }, [date, attempt, onNotOnboarded]);
 
+  // The day as the server last read it, once it has.
+  const day = load.state === "ready" ? load.day : null;
+
   const temperatureRef = useRef<HTMLInputElement>(null);
+  const bleedingRef = useRef<HTMLFieldSetElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const lineId = useId();
 
@@ -221,7 +227,7 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
   }
 
   async function save(answered: QuestionName[]) {
-    if (form === null) return;
+    if (form === null || day === null) return;
     // Checked again now, with the form as it is at this moment.
     if (Object.keys(dayProblems(form)).length > 0) {
       setTried(true);
@@ -232,8 +238,9 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
     setAsking(null);
     setConfirmingDelete(false);
     try {
-      await saveDay(date, dayBody(form, answered));
-      onDone(SAVED);
+      const body = dayBody(form, answered, day);
+      await saveDay(date, body);
+      onDone(savedMessage(body));
     } catch (error) {
       const failure = dayFailure(
         error instanceof ApiError ? error : { status: -1 },
@@ -301,16 +308,23 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
     }
   }
 
-  function answerNo() {
+  // "No" goes back to what the question is about. The answers already
+  // given stay: the next step is a change, and a change forgets them.
+  function answerNo(field: Ask["field"]) {
     setAsking(null);
-    setConfirmed([]);
-    // Both questions are about the temperature: back to it, with what she
-    // typed selected so a new number replaces it.
+    if (field === "bleeding") {
+      // The chosen Bleeding button: there always is one.
+      bleedingRef.current
+        ?.querySelector<HTMLInputElement>("input:checked")
+        ?.focus();
+      return;
+    }
+    // The temperature, with what she typed selected so a new number
+    // replaces it.
     temperatureRef.current?.focus();
     temperatureRef.current?.select();
   }
 
-  const day = load.state === "ready" ? load.day : null;
   const problems = form !== null && tried ? dayProblems(form) : {};
   // The server's refusal, if it is about this field.
   const fieldRefusal = (field: NonNullable<Refusal["field"]>) =>
@@ -349,6 +363,9 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
         </h1>
         {load.state === "loading" && (
           <p className="text-muted mt-1">Loading…</p>
+        )}
+        {day !== null && cycleLine(day.cycle) !== null && (
+          <p className="text-muted mt-1">{cycleLine(day.cycle)}</p>
         )}
         {day !== null && day.entry === null && (
           <p className="text-muted mt-1">{NO_ENTRY_YET}</p>
@@ -423,17 +440,15 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
               )}
             </div>
 
-            <div className="grid gap-1">
-              <Switch
-                label={CYCLE_START_LABEL}
-                checked={false}
-                onChange={() => {}}
-                disabled
-              />
-              <p className="text-muted text-sm">{CYCLE_START_NOT_YET}</p>
-            </div>
+            <Switch
+              label={CYCLE_START_LABEL}
+              checked={form.cycleStart}
+              onChange={(cycleStart) => change({ cycleStart })}
+              message={cycleStartMessage(form.cycleStart, form.bleeding, day)}
+            />
 
             <OptionButtons
+              ref={bleedingRef}
               legend={BLEEDING_LABEL}
               options={BLEEDING_OPTIONS}
               value={form.bleeding}
@@ -557,7 +572,7 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
         )}
         {confirmingDelete ? (
           <Question
-            {...deleteQuestion(date)}
+            {...deleteQuestion(date, day?.cycle)}
             onYes={() => void remove()}
             onNo={keepIt}
           />
@@ -567,7 +582,7 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
             yes={asking.yes}
             no={asking.no}
             onYes={() => void save([...confirmed, asking.name])}
-            onNo={answerNo}
+            onNo={() => answerNo(asking.field)}
           />
         ) : (
           <Button

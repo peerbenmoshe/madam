@@ -6,8 +6,9 @@
 //   - a signed-in, onboarded person, by putting a made-up session in the
 //     page's storage and answering GET /api/me itself;
 //   - the server's answers to GET and PUT /api/days/{date} and DELETE
-//     /api/days/{date}/entry: an empty day, an entry, each question (409),
-//     each refusal, a lost connection;
+//     /api/days/{date}/entry: an empty day, an entry, where each day falls
+//     among her cycles, each question (409), each refusal, a lost
+//     connection;
 //   - the device's clock and time zone, for a screen left open past
 //     midnight.
 // It reads the exact JSON the page sends.
@@ -161,8 +162,13 @@ const putReplies = [];
 const deleteReplies = [];
 const sentDays = []; // every request about a day: { method, date, path, body, headers }
 
+// Where each date falls among her cycles (GET's "cycle"): day 8 of cycle 4,
+// not a start, and nothing suggested, unless listed.
+const QUIET = { day: { kind: "in_cycle", number: 4, day: 8 }, is_start: false, start_number: 5, suggest_if_bleeding: false };
+const cycles = {};
+const cycleOf = (date) => cycles[date] ?? QUIET;
 const FIXED = "07:00";
-const dayOf = (date) => ({ date, fixed_time: FIXED, entry: entries[date] ?? NO_ENTRY });
+const dayOf = (date) => ({ date, fixed_time: FIXED, entry: entries[date] ?? NO_ENTRY, cycle: cycleOf(date) });
 
 ws.addEventListener("message", (m) => {
   const msg = JSON.parse(m.data);
@@ -184,7 +190,9 @@ ws.addEventListener("message", (m) => {
     } else if (putReplies.length > 0) {
       reply = putReplies.shift();
     } else {
-      entries[date] = body.entry;
+      // Either may be left out, and is then left as it was.
+      if ("entry" in body) entries[date] = body.entry;
+      if ("cycle_start" in body) cycles[date] = { ...cycleOf(date), is_start: body.cycle_start };
       reply = { status: 200, body: dayOf(date) };
     }
   }
@@ -207,6 +215,8 @@ const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0,
 const puts = () => sentDays.filter((r) => r.method === "PUT");
 const lastPut = () => puts()[puts().length - 1];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The body of a save: the entry, the switch as it was, and the answers.
+const sent = (entry, confirmed, cycleStart = false) => ({ entry, cycle_start: cycleStart, confirmed });
 // The entry the page sends for a blank day with only these fields changed.
 const blankEntry = (changes = {}) => ({
   temperature: null, measured_at: null, bleeding: "none", secretion_category: null, sensation: null,
@@ -241,6 +251,28 @@ const focused = () => js(`(() => { const e = document.activeElement; const r = e
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return e.textContent.trim() + (top === e || e.contains(top) ? "" : " (covered)"); })()`);
 const buttonsOff = (...texts) => js(`${q(texts)}.every((t) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === t)?.disabled === true)`);
+// ---- the cycle-start switch and the line under the title (Slice 5) ----
+// The lines between the title and the form.
+const titleLines = () => js(`[...document.querySelector("h1").parentElement.querySelectorAll("p")].map((p) => p.textContent)`);
+const theSwitch = `document.querySelector('input[role="switch"]')`;
+// A tap on the switch: a script's click() flips a checkbox as a tap does.
+async function flip() {
+  await js(`${theSwitch}.click()`);
+  await sleep(150);
+}
+const switchOn = () => js(`${theSwitch}.checked`);
+// What the switch says (design-brief §6.3): framed in berry on blush, the
+// message above it, and the switch described by that message.
+const BLUSH = "rgb(255, 234, 243)";
+const switchSays = () => js(`(() => { const s = ${theSwitch}; const box = s.closest("div").parentElement;
+  const p = box.querySelector("p"); const id = s.getAttribute("aria-describedby");
+  return { framed: getComputedStyle(box).backgroundColor === ${q(BLUSH)}, message: p?.textContent ?? "(no message place)", described: !!id && document.getElementById(id) === p }; })()`);
+// The focus is on the chosen Bleeding button, and it can be seen: not
+// above the screen, nor under the Save bar.
+const focusOnChosenBleeding = () => js(`(() => { const e = document.activeElement;
+  if (e?.type !== "radio" || !e.checked || e.closest("fieldset")?.querySelector("legend")?.textContent !== "Bleeding") return "focus on: " + (e?.outerHTML.slice(0, 80) ?? "nothing");
+  const r = e.closest("label").getBoundingClientRect(); const bar = document.querySelector("main > div:last-child").getBoundingClientRect();
+  return r.top >= 0 && r.bottom <= bar.top ? "Bleeding: " + e.closest("label").textContent : "out of sight: " + Math.round(r.top) + ".." + Math.round(r.bottom) + " bar at " + Math.round(bar.top); })()`);
 
 try {
   await goto("/design");
@@ -264,8 +296,10 @@ try {
   check("…and the line under it says what that time is", (await liveLine()) === "Your usual time is 07:00.", await liveLine());
   check("the temperature box is empty, with a greyed example", (await fieldValue("Temperature")) === "" && (await js(`${temperatureInput}.placeholder`)) === "36.45");
   check("bleeding starts at None, and nothing else is chosen", same(await chosen(), ["None"]), q(await chosen()));
-  check("the cycle-start switch is there, off and disabled", await js(`(() => { const s = document.querySelector('input[role="switch"]'); return s && s.disabled && !s.checked; })()`));
-  check("…with a line saying it can't be used yet", await has("Cycle starts can't be changed here yet."));
+  check("under the title, where the day falls, then that it has no entry", same(await titleLines(), ["Cycle 4, day 8", "No entry yet."]), q(await titleLines()));
+  check("the cycle-start switch can be used, and is off on a day that isn't a start", await js(`(() => { const s = ${theSwitch}; return s && !s.disabled && !s.checked; })()`));
+  check("…with nothing to say", same(await switchSays(), { framed: false, message: "", described: false }), q(await switchSays()));
+  check("…and no line saying it can't be used", !(await has("Cycle starts can't be changed here yet.")));
   check("there's no Delete on a day without an entry", !(await hasButton("Delete entry")));
   check("Show all fields starts closed on a new day", (await moreState()) === "closed: Show all fields", await moreState());
   check("nothing on the screen is wider than the phone", await js(`document.documentElement.scrollWidth <= innerWidth`), await js(`document.documentElement.scrollWidth + " in " + innerWidth`));
@@ -316,7 +350,7 @@ try {
   await waitFor(`document.body.innerText.includes("is unusual")`, "the question");
   check("AC-14: the server asks, and the page says it with her number", await has("34.20 °C is unusual. Is it correct?"), await bodyText());
   check("…the question takes Save's place, with two specific answers", !(await hasButton("Save entry")) && (await hasButton("Yes, save it")) && (await hasButton("No, fix it")));
-  check("…the first request asked nothing in advance", same(lastPut().body, { entry: blankEntry({ temperature: { hundredths: 3420, unit: "celsius" }, measured_at: "07:00" }), confirmed: [] }), q(lastPut().body));
+  check("…the first request asked nothing in advance", same(lastPut().body, sent(blankEntry({ temperature: { hundredths: 3420, unit: "celsius" }, measured_at: "07:00" }), [])), q(lastPut().body));
   check("…a PUT of JSON to the day's own address, with her token", lastPut().date === today && /^application\/json/.test(lastPut().headers["Content-Type"] ?? "") && /^Bearer /.test(lastPut().headers["Authorization"] ?? ""), q(lastPut().headers));
   check("…and the focus is on the answer that changes nothing", (await focused()) === "No, fix it", await focused());
   await screen("p-day-unusual");
@@ -329,7 +363,7 @@ try {
   await waitFor(`document.body.innerText.includes("is unusual")`, "the question again");
   await click("Yes, save it");
   await waitFor(`location.pathname === "/"`, "home after saving");
-  check("\"Yes, save it\": the same entry again, with the answer named", same(lastPut().body, { entry: blankEntry({ temperature: { hundredths: 3420, unit: "celsius" }, measured_at: "07:00" }), confirmed: ["unusual_temperature"] }), q(lastPut().body));
+  check("\"Yes, save it\": the same entry again, with the answer named", same(lastPut().body, sent(blankEntry({ temperature: { hundredths: 3420, unit: "celsius" }, measured_at: "07:00" }), ["unusual_temperature"])), q(lastPut().body));
   check("saved: back on the home page, saying so", (await path()) === "/" && (await toast()) === "Entry saved", `${await path()} ${await toast()}`);
   await screen("p-day-saved");
   await js(`history.back()`);
@@ -344,7 +378,7 @@ try {
   await click("Save entry");
   await waitFor(`document.body.innerText.includes("Save without a temperature?")`, "the question");
   check("AC-13: saving without a temperature asks first", (await has("Save without a temperature?")) && (await hasButton("Save without")) && (await hasButton("Add a temperature")), await bodyText());
-  check("…and the entry sent has no time either", same(lastPut().body, { entry: blankEntry({ bleeding: "spotting" }), confirmed: [] }), q(lastPut().body));
+  check("…and the entry sent has no time either", same(lastPut().body, sent(blankEntry({ bleeding: "spotting" }), [])), q(lastPut().body));
   await screen("p-day-no-temperature");
   await click("Add a temperature");
   check("\"Add a temperature\": back in the box", (await focusIsTemperature()) && (await hasButton("Save entry")));
@@ -360,7 +394,7 @@ try {
   check("…and the next Save asks again from nothing", same(lastPut().body.confirmed, []), q(lastPut().body));
   await click("Save without");
   await waitFor(`location.pathname === "/"`, "home after saving");
-  check("\"Save without\": the same entry, with that answer", same(lastPut().body, { entry: blankEntry({ bleeding: "bleeding" }), confirmed: ["no_temperature"] }), q(lastPut().body));
+  check("\"Save without\": the same entry, with that answer", same(lastPut().body, sent(blankEntry({ bleeding: "bleeding" }), ["no_temperature"])), q(lastPut().body));
 
   // ---- AC-4: a date with an entry opens it ----
   entries[yesterday] = {
@@ -391,9 +425,8 @@ try {
   const asItCame = { ...entries[yesterday] };
   await click("Save entry");
   await waitFor(`location.pathname === "/"`, "home after saving");
-  check("saving sends back exactly what came, with only her two changes", same(lastPut().body, {
-    entry: { ...asItCame, secretion_category: null, disturbances: ["alcohol", "poor_sleep", "illness"] }, confirmed: [],
-  }), q(lastPut().body));
+  check("saving sends back exactly what came, with only her two changes", same(lastPut().body,
+    sent({ ...asItCame, secretion_category: null, disturbances: ["alcohol", "poor_sleep", "illness"] }, [])), q(lastPut().body));
   check("…and the disturbances in fam-rules §7's order, wherever she tapped", same(lastPut().body.entry.disturbances, ["alcohol", "poor_sleep", "illness"]), q(lastPut().body.entry.disturbances));
 
   // ---- Show all fields (design-brief §6.3, part 8) ----
@@ -436,9 +469,9 @@ try {
   await waitFor(`document.body.innerText.includes("Save without a temperature?")`, "the question");
   await answer("Save without");
   await waitFor(`location.pathname === "/"`, "home after saving");
-  check("saving sends every extra answer, the symptoms in §7's order", same(lastPut().body, { entry: blankEntry({
+  check("saving sends every extra answer, the symptoms in §7's order", same(lastPut().body, sent(blankEntry({
     sensation: "creamy", secretion_amount: 2, secretion_description: "stretchy, lots", cervix_firmness: "soft", cervix_position: "low_closed",
-    symptoms: ["breast_tenderness", "pms"], intercourse: "unprotected" }), confirmed: ["no_temperature"] }), q(lastPut().body));
+    symptoms: ["breast_tenderness", "pms"], intercourse: "unprotected" }), ["no_temperature"])), q(lastPut().body));
 
   // ---- Delete (design-brief §6.3, part 9) ----
   await goto(`/day/${twoDaysAgo}`);
@@ -477,6 +510,122 @@ try {
   check("the browser's Back doesn't return to the deleted day", (await path()) === "/", await path());
   await goto(`/day/${twoDaysAgo}`);
   check("the day has no entry now, and no Delete", (await has("No entry yet.")) && !(await hasButton("Delete entry")) && (await moreState()) === "closed: Show all fields", `${await moreState()} ${await bodyText()}`);
+
+  // ---- cycles (Slice 5): the line under the title ----
+  const day3 = await deviceDay(-3), day4 = await deviceDay(-4), day5 = await deviceDay(-5);
+  const day6 = await deviceDay(-6), day7 = await deviceDay(-7), day8 = await deviceDay(-8);
+  cycles[day7] = { day: { kind: "unknown" }, is_start: false, start_number: 1, suggest_if_bleeding: false };
+  cycles[day8] = { day: { kind: "outside" }, is_start: false, start_number: 1, suggest_if_bleeding: false };
+  await goto(`/day/${day7}`);
+  check("in the unknown-start cycle: Cycle ? (start unknown), day ?", same(await titleLines(), ["Cycle ? (start unknown), day ?", "No entry yet."]), q(await titleLines()));
+  await goto(`/day/${day8}`);
+  check("outside any cycle: no line, only No entry yet.", same(await titleLines(), ["No entry yet."]), q(await titleLines()));
+  entries[day8] = blankEntry({ bleeding: "spotting" });
+  await goto(`/day/${day8}`);
+  check("…and with an entry, nothing under the title at all", same(await titleLines(), []), q(await titleLines()));
+
+  // ---- AC-5 and AC-6: the suggestion is the server's, shown only for Bleeding ----
+  cycles[day3] = { ...QUIET, suggest_if_bleeding: true };
+  await goto(`/day/${day3}`);
+  check("AC-5: a day the server would suggest for: nothing said before Bleeding is chosen", same(await switchSays(), { framed: false, message: "", described: false }), q(await switchSays()));
+  await choose("Spotting");
+  check("AC-5: Spotting suggests nothing", same(await switchSays(), { framed: false, message: "", described: false }), q(await switchSays()));
+  await choose("Bleeding");
+  check("AC-5: Bleeding frames the switch with the suggestion, and the switch is described by it",
+    same(await switchSays(), { framed: true, message: "You logged bleeding. If your period started on this day, turn this on.", described: true }), q(await switchSays()));
+  check("…and the switch stays off: the suggestion only suggests", !(await switchOn()));
+  await screen("p-day-suggest");
+  // The narrowest phone of design-brief §9.
+  await S("Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 2, mobile: true });
+  await sleep(200);
+  check("at 360px the framed switch fits: nothing wider than the phone", await js(`document.documentElement.scrollWidth <= innerWidth`), await js(`document.documentElement.scrollWidth + " in " + innerWidth`));
+  await screen("p-day-suggest-360");
+  await S("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await sleep(200);
+  await flip();
+  check("turned on: Cycle 5 will start on that date when she saves", same(await switchSays(), { framed: true, message: `Cycle 5 will start on ${ddmmyyyy(day3)} when you save.`, described: true }), q(await switchSays()));
+  await type("Temperature", "36.40");
+  await click("Save entry");
+  await waitFor(`location.pathname === "/"`, "home after saving the entry and the start");
+  check("saved with an entry: the entry and cycle_start true, in one request", same(lastPut().body, sent(blankEntry({ temperature: { hundredths: 3640, unit: "celsius" }, measured_at: FIXED, bleeding: "bleeding" }), [], true)), q(lastPut().body));
+  check("…and the toast is still Entry saved", (await toast()) === "Entry saved", String(await toast()));
+  await goto(`/day/${day3}`);
+  check("opened again, the switch is on, with nothing to say", (await switchOn()) && same(await switchSays(), { framed: false, message: "", described: false }), q(await switchSays()));
+
+  await goto(`/day/${day4}`);
+  await choose("Bleeding");
+  check("AC-6: when the server wouldn't suggest, Bleeding frames nothing", same(await switchSays(), { framed: false, message: "", described: false }), q(await switchSays()));
+  await choose("None");
+
+  // ---- a start saved alone, on a day without an entry ----
+  const putsBeforeFlip = puts().length;
+  await flip();
+  check("turned on, on a day with no entry: what will happen, before anything is saved", same(await switchSays(), { framed: true, message: `Cycle 5 will start on ${ddmmyyyy(day4)} when you save.`, described: true }) && puts().length === putsBeforeFlip, q(await switchSays()));
+  await click("Save entry");
+  await waitFor(`location.pathname === "/"`, "home after saving the start");
+  check("the start alone: cycle_start true and no entry, so nothing is asked", same(lastPut().body, { cycle_start: true, confirmed: [] }), q(lastPut().body));
+  check("…and the toast names it: Cycle start saved", (await toast()) === "Cycle start saved", String(await toast()));
+  await goto(`/day/${day4}`);
+  check("opened again: still no entry, and the switch on", (await has("No entry yet.")) && (await switchOn()) && !(await hasButton("Delete entry")));
+
+  // ---- a start turned off ----
+  cycles[day5] = { day: { kind: "in_cycle", number: 4, day: 1 }, is_start: true, start_number: 4, suggest_if_bleeding: false };
+  await goto(`/day/${day5}`);
+  check("a start: the switch is on, with nothing to say, and Cycle 4, day 1", (await switchOn()) && same(await switchSays(), { framed: false, message: "", described: false }) && same(await titleLines(), ["Cycle 4, day 1", "No entry yet."]), q(await titleLines()));
+  putReplies.push({ status: 409, body: apiError("no_temperature", "temperature") });
+  await click("Save entry");
+  await waitFor(`document.body.innerText.includes("Save without a temperature?")`, "the question");
+  check("an untouched blank day is still an entry, asked about, with the switch as it is", same(lastPut().body, sent(blankEntry(), [], true)), q(lastPut().body));
+  await flip();
+  check("turned off: the date will no longer start a cycle, and the question goes",
+    same(await switchSays(), { framed: true, message: `${ddmmyyyy(day5)} will no longer start a cycle when you save.`, described: true }) && (await hasButton("Save entry")), q(await switchSays()));
+  await screen("p-day-start-off");
+  await click("Save entry");
+  await waitFor(`location.pathname === "/"`, "home after removing the start");
+  check("the start removed alone: cycle_start false and no entry", same(lastPut().body, { cycle_start: false, confirmed: [] }), q(lastPut().body));
+  check("…and the toast says so: Cycle start removed", (await toast()) === "Cycle start removed", String(await toast()));
+
+  // ---- deleting the entry of a start ----
+  cycles[day6] = { day: { kind: "in_cycle", number: 4, day: 1 }, is_start: true, start_number: 4, suggest_if_bleeding: false };
+  entries[day6] = blankEntry({ bleeding: "bleeding" });
+  await goto(`/day/${day6}`);
+  await click("Delete entry");
+  check("deleting the entry of a start says the start stays", await has(`Delete the entry for ${ddmmyyyy(day6)}? This can't be undone. Cycle 4 still starts on this day.`), await bodyText());
+  await answer("Keep it");
+
+  // ---- AC-7: two questions in a row, and a change forgetting the answers ----
+  await goto(`/day/${day7}`);
+  await type("Temperature", "34.20");
+  putReplies.push({ status: 409, body: apiError("unusual_temperature", "temperature") });
+  await click("Save entry");
+  await waitFor(`document.body.innerText.includes("is unusual")`, "the first question");
+  putReplies.push({ status: 409, body: apiError("bleeding_stopped", "bleeding") });
+  await answer("Yes, save it");
+  await waitFor(`document.body.innerText.includes("Did bleeding stop?")`, "the second question");
+  check("AC-7: then Did bleeding stop?, in Save's place, with its two answers", (await hasButton("Yes, it stopped")) && (await hasButton("No")) && !(await hasButton("Save entry")), await bodyText());
+  check("…asked after the first answer, which was sent", same(lastPut().body.confirmed, ["unusual_temperature"]), q(lastPut().body));
+  check("…with the focus on the answer that changes nothing", (await focused()) === "No", await focused());
+  await screen("p-day-bleeding-stopped");
+  const putsBeforeNo2 = puts().length;
+  await answer("No");
+  check("\"No\": back on the chosen Bleeding button, in sight, and nothing sent", (await focusOnChosenBleeding()) === "Bleeding: None" && (await hasButton("Save entry")) && puts().length === putsBeforeNo2, await focusOnChosenBleeding());
+  putReplies.push({ status: 409, body: apiError("bleeding_stopped", "bleeding") });
+  await click("Save entry");
+  await waitFor(`document.body.innerText.includes("Did bleeding stop?")`, "the second question again");
+  check("\"No\" is not a change: the next Save still carries the first answer", same(lastPut().body.confirmed, ["unusual_temperature"]), q(lastPut().body));
+  await answer("No");
+  await choose("Spotting");
+  putReplies.push({ status: 409, body: apiError("unusual_temperature", "temperature") });
+  await click("Save entry");
+  await waitFor(`document.body.innerText.includes("is unusual")`, "the first question, asked again");
+  check("a change forgets every answer: the next Save sends none, and 34.20 is asked again", same(lastPut().body.confirmed, []) && (await has("34.20 °C is unusual. Is it correct?")), q(lastPut().body));
+  putReplies.push({ status: 409, body: apiError("bleeding_stopped", "bleeding") });
+  await answer("Yes, save it");
+  await waitFor(`document.body.innerText.includes("Did bleeding stop?")`, "the second question, last time");
+  await answer("Yes, it stopped");
+  await waitFor(`location.pathname === "/"`, "home after both answers");
+  check("\"Yes, it stopped\": saved, with both answers", same(lastPut().body, sent(blankEntry({ temperature: { hundredths: 3420, unit: "celsius" }, measured_at: FIXED, bleeding: "spotting" }), ["unusual_temperature", "bleeding_stopped"])), q(lastPut().body));
+  check("…and the toast is Entry saved", (await toast()) === "Entry saved", String(await toast()));
 
   // ---- moving between days with the date box ----
   await goto(`/day/${today}`);
