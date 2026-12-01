@@ -92,8 +92,10 @@ func TestPutDayRefuses(t *testing.T) {
 		{"an unknown field beside the entry", `{"entry":{` + required + `},"confirmed":["no_temperature"],"user_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}`, 400, codeBadRequest, ""},
 		{"an unknown field in the entry", entryBody(required+`,"user_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"`, no), 400, codeBadRequest, ""},
 		{"the date in the entry", entryBody(required+`,"entry_date":"2026-11-01"`, no), 400, codeBadRequest, ""},
-		// Slice 5's field: refused until the server knows what it means.
+		// cycle_start goes beside the entry, never inside it.
 		{"a cycle start in the entry", entryBody(required+`,"cycle_start":true`, no), 400, codeBadRequest, ""},
+		{"a cycle start as text", `{"cycle_start":"true"}`, 400, codeBadRequest, ""},
+		{"a cycle start as a number", `{"cycle_start":1}`, 400, codeBadRequest, ""},
 		{"a stored column in the entry", entryBody(required+`,"temperature_milli_c":36620`, no), 400, codeBadRequest, ""},
 		{"an unknown field in the temperature", entryBody(required + `,"temperature":{"hundredths":3662,"unit":"celsius","adjusted":3655},"measured_at":"07:45"`), 400, codeBadRequest, ""},
 		{"bleeding as a number", entryBody(`"bleeding":0,"disturbances":[],"symptoms":[]`, no), 400, codeBadRequest, ""},
@@ -110,6 +112,11 @@ func TestPutDayRefuses(t *testing.T) {
 		{"an empty object", `{}`, 400, codeBadRequest, fieldEntry},
 		{"null", `null`, 400, codeBadRequest, fieldEntry},
 		{"a null entry", `{"entry":null}`, 400, codeBadRequest, fieldEntry},
+		// Neither an entry nor a cycle start: nothing to save. A null is
+		// left out, and an answer alone saves nothing.
+		{"a null cycle start", `{"cycle_start":null}`, 400, codeBadRequest, fieldEntry},
+		{"both null", `{"entry":null,"cycle_start":null}`, 400, codeBadRequest, fieldEntry},
+		{"only answers", `{"confirmed":["no_temperature"]}`, 400, codeBadRequest, fieldEntry},
 		{"no bleeding", entryBody(`"disturbances":[],"symptoms":[]`, no), 400, codeBadRequest, fieldBleeding},
 		{"bleeding null", entryBody(`"bleeding":null,"disturbances":[],"symptoms":[]`, no), 400, codeBadRequest, fieldBleeding},
 		{"no disturbances", entryBody(`"bleeding":"none","symptoms":[]`, no), 400, codeBadRequest, fieldDisturbances},
@@ -145,7 +152,8 @@ func TestPutDayRefuses(t *testing.T) {
 		{"amount 65537", entryBody(required+`,"secretion_amount":65537`, no), 422, codeInvalidValue, fieldSecretionAmount},
 		{"a unit that isn't one", entryBody(required + `,"temperature":{"hundredths":3662,"unit":"kelvin"},"measured_at":"07:45"`), 422, codeInvalidValue, temp},
 		{"a unit in another spelling", entryBody(required + `,"temperature":{"hundredths":3662,"unit":"Celsius"},"measured_at":"07:45"`), 422, codeInvalidValue, temp},
-		{"a question that doesn't exist", entryBody(required, "bleeding_stopped"), 422, codeInvalidValue, fieldConfirmed},
+		{"a question that doesn't exist", entryBody(required, "did_bleeding_stop"), 422, codeInvalidValue, fieldConfirmed},
+		{"a question that doesn't exist, beside a cycle start alone", `{"cycle_start":true,"confirmed":["sure"]}`, 422, codeInvalidValue, fieldConfirmed},
 		{"a question that doesn't exist, beside one that does", entryBody(required, no, "yes"), 422, codeInvalidValue, fieldConfirmed},
 
 		// 422: text over its limit (docs/fam-rules.md §12.13).
@@ -192,6 +200,13 @@ func TestPutDayRefuses(t *testing.T) {
 		{"L12: 94.99 °F", entryBody(fahrenheit("9499")), 409, odd, temp},
 		{"L14: 102.21 °F", entryBody(fahrenheit("10221")), 409, odd, temp},
 		{"34.20 °C, confirmed for the other question", entryBody(celsius("3420"), no), 409, odd, temp},
+		// "Did bleeding stop?" is a question that exists: answering it
+		// doesn't answer the others.
+		{"no temperature, confirmed that bleeding stopped", entryBody(required, codeBleedingStopped), 409, no, temp},
+		{"34.20 °C, confirmed that bleeding stopped", entryBody(celsius("3420"), no, codeBleedingStopped), 409, odd, temp},
+		// A cycle start beside the entry changes nothing about its rules.
+		{"no temperature, with a cycle start", `{"entry":{` + required + `},"cycle_start":true}`, 409, no, temp},
+		{"a bad value, with a cycle start", `{"entry":{"bleeding":"heavy","disturbances":[],"symptoms":[]},"cycle_start":true,"confirmed":["no_temperature"]}`, 422, codeInvalidValue, fieldBleeding},
 
 		// The order: a refusal comes before a question, so she is never
 		// asked about an entry that can't be saved anyway.
@@ -765,6 +780,8 @@ func TestDayNeedsAnOnboardedAccount(t *testing.T) {
 			{http.MethodGet, ""},
 			{http.MethodPut, entryBody(celsius("3662"))},
 			{http.MethodPut, entryBody(required, codeNoTemperature)},
+			{http.MethodPut, `{"cycle_start":true}`},
+			{http.MethodPut, `{"cycle_start":false}`},
 		} {
 			rec := sendDay(t, s.router, request.method, path, s.token(id), request.body, nil)
 			if got := decodeAPIError(t, rec, http.StatusConflict); got.Code != codeNotOnboarded || got.Field != "" {
@@ -789,6 +806,9 @@ func TestDayNeedsAnOnboardedAccount(t *testing.T) {
 		refused(t, a)
 		if _, found := storedEntry(t, s.store, a, dayToday); found {
 			t.Error("an entry was stored for an account that hasn't onboarded")
+		}
+		if starts := storedStarts(t, s.store, a); len(starts) != 0 {
+			t.Errorf("a cycle start was stored for an account that hasn't onboarded: %v", starts)
 		}
 
 		// The rules still come first: a bad request is told what is wrong

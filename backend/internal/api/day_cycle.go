@@ -78,24 +78,61 @@ func readCycle(ctx context.Context, q *db.Queries, id pgtype.UUID, startUnknown 
 		facts.HasEntries = true
 	}
 
-	// Only the most recent earlier entry matters to the bleeding rules, so
-	// it is the whole history fam is given.
-	var earlier []fam.DayBleeding
-	row, err := q.GetMostRecentEarlierEntry(ctx, db.GetMostRecentEarlierEntryParams{UserID: id, Before: db.DateToPg(date)})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		// Nothing earlier.
-	case err != nil:
-		return cycleResponse{}, fmt.Errorf("read the most recent earlier entry: %w", err)
-	default:
-		d, err := db.DateFromPg(row.EntryDate)
-		if err != nil {
-			return cycleResponse{}, fmt.Errorf("the most recent earlier entry's date: %w", err)
-		}
-		earlier = []fam.DayBleeding{{Date: d, Level: fam.BleedingLevel(row.Bleeding)}}
+	earlier, err := readEarlier(ctx, q, id, date)
+	if err != nil {
+		return cycleResponse{}, err
 	}
-
 	return cycleFor(date, facts, earlier)
+}
+
+// readEarlier reads her most recent entry before date, whatever its date,
+// as the history fam's two bleeding rules are given: only that entry
+// matters to them. It is empty when there is none. The suggestion and "Did
+// bleeding stop?" both read it here, so their lookbacks are the same one,
+// as fam-rules §6.3 says they must be.
+func readEarlier(ctx context.Context, q *db.Queries, id pgtype.UUID, date fam.Date) ([]fam.DayBleeding, error) {
+	row, err := q.GetMostRecentEarlierEntry(ctx, db.GetMostRecentEarlierEntryParams{UserID: id, Before: db.DateToPg(date)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the most recent earlier entry: %w", err)
+	}
+	d, err := db.DateFromPg(row.EntryDate)
+	if err != nil {
+		return nil, fmt.Errorf("the most recent earlier entry's date: %w", err)
+	}
+	return []fam.DayBleeding{{Date: d, Level: fam.BleedingLevel(row.Bleeding)}}, nil
+}
+
+// asksBleedingStopped reports whether saving an entry with level on date
+// must first ask "Did bleeding stop?" (fam-rules §6.3). Asked of what is
+// stored before the write.
+func asksBleedingStopped(ctx context.Context, q *db.Queries, id pgtype.UUID, date fam.Date, level db.BleedingLevel) (bool, error) {
+	earlier, err := readEarlier(ctx, q, id, date)
+	if err != nil {
+		return false, err
+	}
+	return fam.AskBleedingStopped(fam.DayBleeding{Date: date, Level: fam.BleedingLevel(level)}, earlier), nil
+}
+
+// writeCycleStart makes date a cycle start (on is true) or not one (false),
+// and does nothing when on is nil. Neither is an error when the date
+// already was what she asked for.
+func writeCycleStart(ctx context.Context, q *db.Queries, id pgtype.UUID, date fam.Date, on *bool) error {
+	switch {
+	case on == nil:
+		return nil
+	case *on:
+		if err := q.EnsureCycleStart(ctx, db.EnsureCycleStartParams{UserID: id, StartDate: db.DateToPg(date)}); err != nil {
+			return fmt.Errorf("save the cycle start: %w", err)
+		}
+	default:
+		if err := q.DeleteCycleStart(ctx, db.DeleteCycleStartParams{UserID: id, StartDate: db.DateToPg(date)}); err != nil {
+			return fmt.Errorf("remove the cycle start: %w", err)
+		}
+	}
+	return nil
 }
 
 // cycleFor builds the answer from the stored facts. It needs no database,
