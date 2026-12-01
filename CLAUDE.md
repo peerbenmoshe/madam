@@ -209,7 +209,16 @@ hand-edit generated code.
   stays on frame one in headless Chrome, so screenshot tests turn it off.
 - **Cycle starts are their own table**, not a flag on an entry, so a cycle can
   start on a day with no entry. Saving a day may therefore be two writes — in one
-  transaction.
+  transaction. `PUT /api/days/{date}` takes `entry` and `cycle_start`, each
+  optional: `cycle_start` left out leaves the start as it was, and a body
+  may hold the start alone. Deleting an entry leaves its start.
+- **The two bleeding rules share one lookback,** `readEarlier`
+  (`internal/api/day_cycle.go`): the most recent earlier entry, whatever its
+  date (`fam-rules.md` §6.3). Never give either rule its own query.
+- **An isolation test must look at the caller's own rows too.** RLS keeps
+  A away from B's rows, but a query missing its `user_id` filter can still
+  touch A's own: `DeleteCycleStart` called by A with B's id deleted A's
+  start on that date, and a test watching only B's rows passed (Slice 5).
 - **Everything derived is derived on read**: cycle days, cycle lengths, adjusted
   temperatures, late/early status, all statistics. Never store them.
 - **`fam.Date` is not `time.Time`.** It is a count of days with no clock and
@@ -341,7 +350,8 @@ hand-edit generated code.
   (`deploy/browser-check/README.md`). UI was shipped unseen for several PRs
   on the belief that there wasn't one, and the first screenshot showed a
   layout bug. Point it at `make docker-run`, not `make dev`: only the image
-  sends the CSP.
+  sends the CSP. `make browser-check` runs the real passes too (it loads
+  `.env` itself); `run.sh` called alone skips them.
 - **The page shares one session between tabs, and the auth client announces
   events to all of them,** `PASSWORD_RECOVERY` included. Anything that is
   true of one tab only (it was opened from a reset link) must come from that
@@ -384,10 +394,11 @@ hand-edit generated code.
   anything that tests it for real must delete the account's rows first, as
   `make browser-check` does, in the local database only.
 - **A question before saving is a 409 whose `code` is the question**
-  (`no_temperature`, `unusual_temperature`). The page asks, then sends the
-  same body with that name in `confirmed`. The server decides whether to
-  ask; the page only words it (`tech-stack.md` §3). Slice 5's "Did bleeding
-  stop?" uses the same mechanism.
+  (`no_temperature`, `unusual_temperature`, `bleeding_stopped`). The page
+  asks, then sends the same body with that name in `confirmed`. The server
+  decides whether to ask; the page only words it (`tech-stack.md` §3). One
+  save can meet two in a row; "No" keeps the answers given, and only a
+  change to the form forgets them.
 - **The adjustment arithmetic exists twice:** `fam.Adjust` and the page's
   `lib/adjust.ts`, for the live line only. Both tests expect one checksum,
   863312314 (`fam-rules.md` §3.3). Change one side, and that side's test
@@ -447,8 +458,19 @@ Still open from Slice 4:
   (`viewport-fit=cover` isn't set), and whether a focused box zooms
   (`docs/design-brief.md` §9). On Android, Save sits under the open
   keyboard; accepted.
-- `day-real.mjs` onboarding the test account itself: not yet run, because
-  `onboarding-real.mjs` always runs first.
+- `day-real.mjs` onboarding the test account itself, and as "I don't
+  know" (Slice 5's plan): not yet run, because `onboarding-real.mjs` always
+  runs first.
+
+Still open from Slice 5:
+- GET `/api/days/{date}` on production: six queries through the pooler.
+  Locally the median is 8.6–11.9 ms (`docs/tech-stack.md` §3).
+- AC-8's statistics half: Slice 8 (`docs/build-order.md`).
+
+Answered in Slice 5 (`docs/tech-stack.md` §3, §8; `docs/data-model.md`
+§4.3): AC-5, AC-6, AC-7 and AC-8's renumbering at the API, staged and
+against the real server; AC-16 for the four new queries and for `PUT`'s
+start; a day's two writes roll back together.
 
 Still open from Slice 3:
 - The time box on an iPhone, and on any phone set to a 12-hour clock

@@ -1227,3 +1227,132 @@ and delete. "Did bleeding stop?" joins the 409-and-`confirmed` mechanism.
 `DELETE` of an entry leaves a cycle start on that day, so the screen must
 say something there. The title gains its cycle text. `CLAUDE.md` is due a
 trim, in its own PR.
+
+---
+
+## Slice 5 — Cycle rules (28 November – 1 December 2026, PRs #66–#74)
+
+**Goal.** The three cycle rules on the day screen: the new-cycle suggestion,
+the "cycle starts on this day" switch with its second write, and "Did
+bleeding stop?", with the cycle line under the title. Done when AC-5, AC-6,
+AC-7 and AC-8 pass and AC-16 holds for everything new.
+
+**How it was done.** Nine PRs over four days, merged one at a time: the
+documents; `fam`'s `StartNumber`; the four queries; GET's `cycle`; the
+page's words; the framed switch on `/design`; `PUT`; the screen; this
+record. Before the slice, the 11 local copies of merged branches were
+deleted. The plan also deleted 18 on GitHub, and found them already gone:
+the repository deletes a branch when its PR merges, so cleaning up is
+local only. Dependabot's `minimatch` bump closed its alert. **No migration:** the grants from `00003` and both tables'
+primary keys already served the new queries, so there was no production
+round. The order was chosen so that each deployed state in between worked:
+the page could word `bleeding_stopped` (#70) before the server asked it
+(#72), and the server accepted `cycle_start` (#72) before the page sent it
+(#73). A `cycle_start` left out changes nothing, so the old page couldn't
+remove a start by accident.
+
+**Decisions** (details in `tech-stack.md` §1.3, §3, §8, `fam-rules.md`
+§5.1, §6.2, `data-model.md` §4.3, `design-brief.md` §6.3):
+
+| Decision | Choice | Why |
+|---|---|---|
+| When the suggestion shows | GET answers `suggest_if_bleeding`; the page shows it while Bleeding is chosen | Instant on a tap, and the rule stays in Go. A 409 would block on an advisory rule |
+| The "N" in "Cycle N will start" | GET's `start_number`, from `fam` | The page adding 1 is wrong outside a cycle and in the unknown one |
+| `PUT`'s body | `entry` and `cycle_start` each optional, at least one (Pe'er) | A start on a day with no entry, in the same transaction as an entry when there is one |
+| `cycle_start` left out | Leaves the start as it was | The deployed page never sent it |
+| "Did bleeding stop?" | The 409 `bleeding_stopped`, before either write | It gates the save, so the server must enforce it |
+| The two bleeding rules | One lookback, `readEarlier` | `fam-rules.md` §6.3 says they must match; one function can't drift |
+| The unknown-start line | "Cycle ? (start unknown), day ?" (Pe'er) | Both of §5.2's spellings |
+| "No" to a question | Keeps the earlier answers; only a change forgets | With two questions in a row, "No" isn't a change |
+| Deleting a start's entry | The question says "Cycle 4 still starts on this day." | Otherwise she'd think the cycle went too |
+| AC-8's statistics | Carried to Slice 8 | No statistics endpoint exists yet |
+
+**Surprise: a `user_id` filter matters even under Row Level Security.**
+`DeleteCycleStart` without its filter, called by A with B's id, can't touch
+B's row: RLS hides it. It deletes A's own start on that date instead,
+because the filter was the only thing that narrowed "A's rows" to "none".
+The first isolation test looked only at B's rows, and passed with the
+filter removed.
+
+**Surprise: the plan's mutation for C17 caught nothing.**
+`FirstEntry.Before(starts[0])` in `NewCycles` is a second guard behind
+`DayOf`'s order, so dropping it changes no answer today. Two other
+mutations showed that C16 and C17 can fail. A comment names Slice 8's cycle
+list as where the guard will matter alone.
+
+**Surprise: twice, a surviving mutation was a missing case.** In `PUT`,
+reading two days ahead survived: no test had a later entry saved first
+(6 March before 5 March) that must not hide an earlier bleeding (4 March).
+On the page, "send the start alone even on a day with an entry" survived:
+no test cleared every answer of an existing entry and flipped the switch,
+where sending the start alone would quietly keep the old entry. Both are
+tests now.
+
+**Mistakes of mine worth keeping:**
+- **I told Pe'er the real browser pass couldn't run here** (#72). It can:
+  `make browser-check` loads `.env` itself, without my reading it. I had
+  only run the scripts directly, which skips the real passes. The Makefile
+  said so; I hadn't read it.
+- **A new check compared a count with itself,** so it could never fail.
+  Found by reading it before the mutations ran; it now takes the count
+  before the action.
+- **One page mutation didn't compile** (an unused import). The script
+  reports that instead of counting it caught, and it was rerun in a form
+  that compiles. Slice 4's rule working.
+- **A grep for `r-` screenshots counted 19 again,** matching
+  "browser-check" as in Slice 4. Grepping `/r-` gave 0. The same mistake
+  twice; counted again before it was written.
+
+**Verified rather than assumed:**
+- **AC-5, AC-6, AC-7** at the API, in the staged browser check and against
+  the real server. **AC-8** the same, except its statistics half
+  (Slice 8).
+- **AC-16** for the four queries (as `madam_app`, B's rows chosen so a leak
+  would change A's answers) and for `PUT`'s start: A's `true` and `false` on
+  B's start date, and B's bleeding never A's lookback.
+- **Both writes or neither:** a test that `InUserTx` rolls back two writes,
+  by `fn`'s error and by a `CHECK`.
+- **54 deliberate breakages, from the PR records,** each compiled or
+  type-checked first: 3 of `fam`, 9 of the queries and `InUserTx`, 7 of
+  GET, 6 of the page's words, 4 of the switch, 12 of `PUT`, 13 of the
+  screen. **52 are caught.** The two that aren't are equivalent, each
+  explained: the `NewCycles` guard above, and the question moved after both
+  writes, which the rollback makes invisible.
+- **In a browser,** against the built image: 413 checks in six scripts,
+  all passing. The staged day check grew from 117 to 150, the real one
+  from 35 to 71, at 390 and 360px.
+- **GET's time:** a median of 8.6–11.9 ms over three runs, locally, now
+  six queries.
+
+**Lessons:**
+- **A surviving mutation is a question about the tests, not about the
+  mutation.** Three times this slice the answer was a missing case (the
+  delete filter, the lookahead, the cleared entry). Twice it was a real
+  equivalence, and then the record says which test proves it.
+- **RLS decides whose rows a statement can see; the `user_id` filter
+  decides which of them it touches.** Neither replaces the other.
+- **Order the PRs by what's deployed in between.** Words before the
+  question, the server before the page, and a missing field meaning
+  "unchanged" made every merge safe on its own.
+- **Read the tool before saying what it can't do.** The Makefile answered
+  the real-pass question in one line.
+
+**Not done, and known:**
+- `day-real.mjs` onboarding the account as "I don't know": planned, not
+  done, because `onboarding-real.mjs` always onboards it first with a known
+  start. "?" is checked at the API and in the staged check.
+- GET's time on production, through Supabase's pooler.
+- Editing an old `none` entry that follows a `bleeding` one asks "Did
+  bleeding stop?" on every save: a consequence of `fam-rules.md` §6.3 as
+  written. One tap; flagged, not changed.
+- From Slice 4: the screen on an iPhone (the time box, the home bar under
+  Save), a phone set to a 12-hour clock, and re-rounding after a unit change
+  (Slice 9).
+- From Slice 2: iOS Safari after a week unused; a hook host that answers
+  nothing; other people's inboxes.
+
+**Carried forward:** Slice 6 needs entries over a range, which no endpoint
+returns. `cycleFor` already builds a day's answer without a database, so a
+range reads the facts once. A start saved from the day popup renumbers the
+graph, so the graph reads again when she comes back. Slice 8 carries AC-8's
+statistics half. `CLAUDE.md` is still due its trim, in its own PR.

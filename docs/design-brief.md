@@ -16,6 +16,9 @@ _Amended in the Slice 5 plan (28 November 2026): §6.3 gains the words of
 the cycle line under the title, of a start saved alone, of deleting a
 start's entry, and of "Did bleeding stop?"._
 
+_Amended after Slice 5 (1 December 2026): §6.3 says what was built for the
+cycle-start switch and the line under the title._
+
 This file is the **source of truth for how Madam looks and how its screens
 behave to the touch**. `spec-v1.md` says what the app does, and
 `fam-rules.md` says how each rule computes. Where this file and the mock
@@ -395,6 +398,23 @@ test of that (`TextField.tsx` keeps inputs at 16px or more for it).
   The start stays, and she is told so.
 - **"Did bleeding stop?"** in Save's place, with "Yes, it stopped" and
   "No" (§7). "No" takes her to the chosen Bleeding button.
+
+**As built in Slice 5** (1 December 2026; PRs #71 and #73). Everything in
+the list above, with the mock's frame: `blush` background, a 1.5px `berry`
+border, radius 16. The message sits above the switch, small, bold and
+`berry`, and the frame rises in (no motion with "reduce motion").
+What the list didn't say:
+- **A start is saved alone only when the switch was flipped.** An
+  untouched blank day that is already a start still asks "Save without a
+  temperature?".
+- **"No" keeps what she already answered.** After "Yes" to 34.20 °C and
+  "No" to "Did bleeding stop?", the next Save asks only the second
+  question; any change to the form asks both again.
+- **The line under the title is `muted`,** above "No entry yet.".
+
+Seen in headless Chrome at 390 and 360px. At 360px the suggestion wraps
+to two lines inside its frame, and nothing is wider than the phone
+(`p-day-suggest-360.png`).
 
 ### 6.4 Cycles and stats
 

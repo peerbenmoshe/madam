@@ -36,6 +36,9 @@ requires a policy's `USING` and `WITH CHECK` to be the same expression._
 _Amended in the Slice 5 plan (28 November 2026): §4.3 says what the day
 screen writes to `cycle_starts`, and that Slice 5 needs no migration._
 
+_Amended after Slice 5 (1 December 2026): §4.3 says what was built and
+measured on `cycle_starts`._
+
 ---
 
 ## 1. Principles
@@ -326,6 +329,15 @@ makes "add it if it isn't there" an `INSERT … ON CONFLICT DO NOTHING`, and
 the grants above already cover it and the `DELETE`. The two new lookups on
 `entries` (her most recent entry before a date, her first entry) are served
 by its primary key `(user_id, entry_date)`.
+
+**As built in Slice 5** (29 November 2026, PR #68). The four queries as
+decided, each filtered by `user_id`, and no migration. One thing measured:
+**the `user_id` filter on `DeleteCycleStart` matters even under RLS.**
+Without it, A calling it with B's id can't reach B's row, but deletes A's
+own start on that date: RLS narrows the rows to A's, and only the filter
+narrows them to none. The isolation test checks that A's start survives.
+"Both or neither" for a day's two writes is a test of `InUserTx`: two
+writes, then an error, and neither row is there.
 
 ### 4.4 `measurement_time_periods`
 
