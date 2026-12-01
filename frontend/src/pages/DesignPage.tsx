@@ -15,6 +15,8 @@ import { TimeBox } from "../components/TimeBox.tsx";
 import { Toast } from "../components/Toast.tsx";
 import { newPasswordProblem } from "../lib/authText.ts";
 import { formatDate, formatDateLong } from "../lib/date.ts";
+import { cycleStartMessage } from "../lib/dayText.ts";
+import type { Day } from "../lib/dayText.ts";
 
 // /design: every shared component of docs/design-brief.md §5 in one place,
 // with made-up values, so the design can be checked on a real phone before
@@ -89,6 +91,29 @@ const POSITIONS = [
 ] as const;
 
 type View = (typeof VIEWS)[number]["value"];
+// What the server would say about two days of cycle 4, which started on
+// 01/11/2026, for the framed switch. Its words come from dayText, as on the
+// day screen. 08/11 isn't a start, and a 5th cycle starting there would be
+// suggested; 01/11 is the start itself.
+const NOT_A_START: Pick<Day, "date" | "cycle"> = {
+  date: "2026-11-08",
+  cycle: {
+    day: { kind: "in_cycle", number: 4, day: 8 },
+    is_start: false,
+    start_number: 5,
+    suggest_if_bleeding: true,
+  },
+};
+const A_START: Pick<Day, "date" | "cycle"> = {
+  date: "2026-11-01",
+  cycle: {
+    day: { kind: "in_cycle", number: 4, day: 1 },
+    is_start: true,
+    start_number: 4,
+    suggest_if_bleeding: false,
+  },
+};
+
 type Range = (typeof RANGES)[number]["value"];
 type Unit = (typeof UNITS)[number]["value"];
 type Bleeding = (typeof BLEEDING)[number]["value"];
@@ -113,6 +138,7 @@ export default function DesignPage() {
   const [bleeding, setBleeding] = useState<Bleeding | null>(null);
   const [disturbances, setDisturbances] = useState<Disturbance[]>(["alcohol"]);
   const [cycleStart, setCycleStart] = useState(false);
+  const [stillAStart, setStillAStart] = useState(true);
   const [showRaw, setShowRaw] = useState(true);
   // Real state behind the two disabled switches, so that only `disabled`
   // stands between a tap and a flip.
@@ -320,7 +346,22 @@ export default function DesignPage() {
           label="Cycle starts on this day"
           checked={cycleStart}
           onChange={setCycleStart}
+          message={cycleStartMessage(cycleStart, "bleeding", NOT_A_START)}
         />
+        <p className="text-muted text-sm">
+          08/11/2026, with Bleeding logged after a day without: the frame
+          suggests a new cycle, and turning the switch on says what saving will
+          do.
+        </p>
+        <Switch
+          label="Cycle starts on this day"
+          checked={stillAStart}
+          onChange={setStillAStart}
+          message={cycleStartMessage(stillAStart, "bleeding", A_START)}
+        />
+        <p className="text-muted text-sm">
+          01/11/2026, a cycle start: nothing to say until it is turned off.
+        </p>
         <Switch
           label="Show raw readings"
           checked={showRaw}

@@ -281,13 +281,41 @@ try {
   check("bleeding can't be cleared: tapping the chosen answer keeps it", (await has("Chosen: heavy.")) && (await js(`${radio("Heavy")}.checked`)) === true);
   await shotOf("p-option-buttons", section("Option buttons"));
 
+  // ---- the framed switch (Slice 5) ----
+  // Berry on blush, with one line above the switch, only while it has
+  // something to say. The words are dayText's, as on the day screen.
+  const BLUSH = "rgb(255, 234, 243)", BERRY = "rgb(160, 24, 90)";
+  const sw = (i) => `document.querySelectorAll('input[role="switch"]')[${i}]`;
+  const box = (i) => js(`(() => { const input = ${sw(i)}, box = input.parentElement.parentElement, s = getComputedStyle(box);
+    const live = box.querySelector("[aria-live]"), described = input.getAttribute("aria-describedby");
+    return { framed: s.backgroundColor === ${q(BLUSH)} && s.borderTopColor === ${q(BERRY)} && s.borderTopStyle === "solid",
+      live: live && live.textContent, liveHeight: live && live.getBoundingClientRect().height,
+      liveColour: live && getComputedStyle(live).color, describedBy: described && document.getElementById(described)?.textContent }; })()`);
+  const frameSays = async (i, words) => {
+    const b = await box(i);
+    return [b.framed && b.live === words && b.describedBy === words && b.liveColour === BERRY, JSON.stringify(b)];
+  };
+  const unframed = async (i, live) => {
+    const b = await box(i);
+    return [!b.framed && b.live === live && (live === null || b.liveHeight === 0) && b.describedBy === null, JSON.stringify(b)];
+  };
+  // The first was turned on above, by its words.
+  check("on, on a day that isn't a start: framed, saying what saving will do", ...(await frameSays(0, "Cycle 5 will start on 08/11/2026 when you save.")));
+  await js(`${sw(0)}.click()`);
+  check("off, with Bleeding logged: framed, suggesting a new cycle", ...(await frameSays(0, "You logged bleeding. If your period started on this day, turn this on.")));
+  check("on, on a day that is a start: no frame, and the message's place empty but there", ...(await unframed(1, "")));
+  await js(`${sw(1)}.click()`);
+  check("…turned off, framed: it will no longer start a cycle", ...(await frameSays(1, "01/11/2026 will no longer start a cycle when you save.")));
+  check("a switch that never speaks has no message's place", ...(await unframed(2, null)));
+  await sleep(300); // the frame's rise
+
   // A disabled switch: shown, and neither its words nor its track flip it.
   const switches = () => js(`[...document.querySelectorAll('input[role="switch"]')].map((i) => [i.disabled, i.checked])`);
-  check("the gallery has two disabled switches, one off and one on", JSON.stringify((await switches()).slice(2)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
+  check("the gallery has two disabled switches, one off and one on", JSON.stringify((await switches()).slice(3)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
   await tap("Off, and disabled");
   await tap("On, and disabled");
-  await js(`document.querySelectorAll('input[role="switch"]')[2].click()`);
-  check("…and tapping them changes nothing", JSON.stringify((await switches()).slice(2)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
+  await js(`document.querySelectorAll('input[role="switch"]')[3].click()`);
+  check("…and tapping them changes nothing", JSON.stringify((await switches()).slice(3)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
   await shotOf("p-switch", section("Switch"));
 
   // The temperature box: what she types stays exactly as typed.
