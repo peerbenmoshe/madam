@@ -20,11 +20,12 @@ import (
 // One day of her chart, addressed by its date (docs/tech-stack.md §3):
 //
 //	GET    /api/days/2026-11-15         what the day holds; "entry" is null if nothing
-//	PUT    /api/days/2026-11-15         save the day's entry, new or existing
+//	PUT    /api/days/2026-11-15         save the day's entry, its cycle start, or both
 //	DELETE /api/days/2026-11-15/entry   delete the day's entry
 //
 // DELETE has "/entry" in its path because the entry is all it deletes. A
-// day can also be the start of a cycle, and that stays.
+// day can also be the start of a cycle, and that stays: PUT's cycle_start
+// is what changes it.
 //
 // The rules about what an entry may hold are internal/fam's and are
 // written in docs/fam-rules.md §9. This file reads the request, asks them,
@@ -56,13 +57,27 @@ const (
 	fieldNotes                = "notes"
 )
 
-// dayRequest is the body of PUT /api/days/{date}.
+// dayRequest is the body of PUT /api/days/{date}. At least one of Entry and
+// CycleStart is sent; null is the same as left out.
 type dayRequest struct {
-	// Entry is the whole entry: it replaces whatever the day held. Required.
+	// Entry is the whole entry: it replaces whatever the day held. Left
+	// out, the day's entry stays as it is (deleting it is DELETE …/entry).
 	Entry *entryRequest `json:"entry"`
+	// CycleStart: true makes the date a cycle start, false makes it not
+	// one, and either is fine if it already was. Left out, the start stays
+	// as it is, so a client that never sends it changes no start.
+	CycleStart *bool `json:"cycle_start"`
 	// Confirmed names the questions she has already answered "yes" to:
-	// "no_temperature", "unusual_temperature". May be left out.
+	// "no_temperature", "unusual_temperature", "bleeding_stopped". May be
+	// left out.
 	Confirmed []string `json:"confirmed"`
+}
+
+// daySave is what a PUT writes, once the rules have let it through. A nil
+// field is left as it is.
+type daySave struct {
+	entry      *db.EntryValues
+	cycleStart *bool
 }
 
 // entryRequest is an entry as a client sends it. A pointer is nil when the
@@ -135,6 +150,10 @@ type temperatureResponse struct {
 // onboarded, so nothing is written.
 var errNotOnboarded = errors.New("not onboarded")
 
+// errBleedingStopped leaves the transaction when "Did bleeding stop?" must
+// be asked first, before either write.
+var errBleedingStopped = errors.New("ask whether bleeding stopped")
+
 // handleGetDay answers GET /api/days/{date} with what the day holds. A day
 // without an entry is a 200 too, with "entry": null: the page still needs
 // the day's fixed time.
@@ -158,15 +177,7 @@ func handleGetDay(store UserStore, now func() time.Time) http.HandlerFunc {
 			if err != nil {
 				return err
 			}
-			row, err := q.GetEntry(ctx, db.GetEntryParams{UserID: id, EntryDate: db.DateToPg(date)})
-			if errors.Is(err, pgx.ErrNoRows) {
-				res = dayResponseFor(date, account, cycle, nil)
-				return nil
-			}
-			if err != nil {
-				return fmt.Errorf("read the entry: %w", err)
-			}
-			return answerWithRow(&res, date, account, cycle, row)
+			return answerWithStored(ctx, q, &res, id, date, account, cycle)
 		})
 		if err != nil {
 			writeDayFailure(ctx, w, "get day", err)
@@ -177,11 +188,13 @@ func handleGetDay(store UserStore, now func() time.Time) http.HandlerFunc {
 }
 
 // handlePutDay answers PUT /api/days/{date}: it saves the day's entry,
-// whether or not the day had one, and answers what GET would.
+// whether or not the day had one, its cycle start, or both, in one
+// transaction, and answers what GET would.
 //
 // A request the rules refuse never reaches the database. One that needs a
-// question first is answered 409 with the question as its code; it is
-// saved when it comes again with that code in "confirmed".
+// question first is answered 409 with the question as its code, having
+// written nothing; it is saved when it comes again with that code in
+// "confirmed".
 func handlePutDay(store UserStore, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
@@ -196,38 +209,66 @@ func handlePutDay(store UserStore, now func() time.Time) http.HandlerFunc {
 		if !readJSON(w, r, dayMaxBytes, &req) {
 			return
 		}
-		values, refused := checkDay(req)
+		save, refused := checkDay(req)
 		if refused != nil {
 			writeError(ctx, w, refused.status, refused.apiError)
 			return
 		}
-		params, err := values.UpsertParams(id, date)
-		if err != nil {
-			// checkDay let through a number that fits no column: our bug.
-			slog.ErrorContext(ctx, "put day: convert", "err", err)
-			writeInternalError(ctx, w)
-			return
+		var params db.UpsertEntryParams
+		if save.entry != nil {
+			var err error
+			if params, err = save.entry.UpsertParams(id, date); err != nil {
+				// checkDay let through a number that fits no column: our bug.
+				slog.ErrorContext(ctx, "put day: convert", "err", err)
+				writeInternalError(ctx, w)
+				return
+			}
 		}
+		stoppedConfirmed := slices.Contains(req.Confirmed, codeBleedingStopped)
 
 		var res dayResponse
-		err = store.InUserTx(ctx, id, func(q *db.Queries) error {
+		err := store.InUserTx(ctx, id, func(q *db.Queries) error {
 			// First, so that an account that hasn't onboarded writes nothing.
 			account, err := readDayAccount(ctx, q, id, date)
 			if err != nil {
 				return err
 			}
-			row, err := q.UpsertEntry(ctx, params)
-			if err != nil {
-				return fmt.Errorf("save the entry: %w", err)
+			// The one question that needs the stored entries, asked before
+			// either write (docs/tech-stack.md §3). Without an entry there
+			// is nothing to ask about.
+			if save.entry != nil && !stoppedConfirmed {
+				ask, err := asksBleedingStopped(ctx, q, id, date, save.entry.Bleeding)
+				if err != nil {
+					return err
+				}
+				if ask {
+					return errBleedingStopped
+				}
 			}
-			// Answered from what is stored, read after the write, not from
+
+			var saved *db.Entry
+			if save.entry != nil {
+				row, err := q.UpsertEntry(ctx, params)
+				if err != nil {
+					return fmt.Errorf("save the entry: %w", err)
+				}
+				saved = &row
+			}
+			if err := writeCycleStart(ctx, q, id, date, save.cycleStart); err != nil {
+				return err
+			}
+
+			// Answered from what is stored, read after the writes, not from
 			// the request: what is stored is what she is shown. A first
 			// entry, saved, can move the day into an unknown-start cycle.
 			cycle, err := readCycle(ctx, q, id, account.startUnknown, date)
 			if err != nil {
 				return err
 			}
-			return answerWithRow(&res, date, account, cycle, row)
+			if saved == nil {
+				return answerWithStored(ctx, q, &res, id, date, account, cycle)
+			}
+			return answerWithRow(&res, date, account, cycle, *saved)
 		})
 		if err != nil {
 			writeDayFailure(ctx, w, "put day", err)
@@ -351,12 +392,32 @@ func answerWithRow(res *dayResponse, date fam.Date, account dayAccount, cycle cy
 	return nil
 }
 
+// answerWithStored fills res with the day's answer for the entry stored on
+// date, or with "entry": null if there is none.
+func answerWithStored(ctx context.Context, q *db.Queries, res *dayResponse, id pgtype.UUID, date fam.Date, account dayAccount, cycle cycleResponse) error {
+	row, err := q.GetEntry(ctx, db.GetEntryParams{UserID: id, EntryDate: db.DateToPg(date)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		*res = dayResponseFor(date, account, cycle, nil)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the entry: %w", err)
+	}
+	return answerWithRow(res, date, account, cycle, row)
+}
+
 // writeDayFailure answers a failed transaction: 409 for an account that
-// hasn't onboarded, otherwise 500 with the cause in the log only.
+// hasn't onboarded or for "Did bleeding stop?", otherwise 500 with the
+// cause in the log only.
 func writeDayFailure(ctx context.Context, w http.ResponseWriter, what string, err error) {
 	if errors.Is(err, errNotOnboarded) {
 		writeError(ctx, w, http.StatusConflict,
 			apiError{Code: codeNotOnboarded, Message: "the account hasn't onboarded; nothing was read or changed"})
+		return
+	}
+	if errors.Is(err, errBleedingStopped) {
+		writeError(ctx, w, http.StatusConflict, apiError{Code: codeBleedingStopped, Field: fieldBleeding,
+			Message: "the most recent earlier entry has bleeding: ask, then send it again with bleeding_stopped in confirmed"})
 		return
 	}
 	slog.ErrorContext(ctx, what+": database", "err", err)
@@ -449,28 +510,62 @@ func optionalText(field string, sent *string, check func(string) error) (*string
 	return sent, nil
 }
 
-// checkDay applies the rules to a decoded request and returns the entry to
-// save, or the first thing that stands in the way. It needs no clock and
-// no database, so every rule is tested without either.
+// checkDay applies the rules to a decoded request and returns what to save,
+// or the first thing that stands in the way. It needs no clock and no
+// database, so every rule is tested without either. "Did bleeding stop?"
+// needs the stored entries, so it is asked later, in the transaction.
 //
 // The order (docs/tech-stack.md §3): what is missing, each field's own
-// value, the 20–50 °C rule, and last the questions. A refusal says "change
-// this"; a question (409) says "ask her, then send the same again". No
-// message repeats a value that was sent.
-func checkDay(req dayRequest) (db.EntryValues, *refusal) {
+// value, the 20–50 °C rule, the names in "confirmed", and last the
+// questions. A refusal says "change this"; a question (409) says "ask her,
+// then send the same again". No message repeats a value that was sent.
+func checkDay(req dayRequest) (daySave, *refusal) {
+	if req.Entry == nil && req.CycleStart == nil {
+		return daySave{}, refuse(http.StatusBadRequest, codeBadRequest, fieldEntry, "entry or cycle_start is required")
+	}
+	save := daySave{cycleStart: req.CycleStart}
+	if req.Entry != nil {
+		entry, no := checkEntry(req.Entry)
+		if no != nil {
+			return daySave{}, no
+		}
+		save.entry = &entry
+	}
+
+	for _, name := range req.Confirmed {
+		if name != codeNoTemperature && name != codeUnusualTemperature && name != codeBleedingStopped {
+			return daySave{}, refuse(http.StatusUnprocessableEntity, codeInvalidValue, fieldConfirmed, "confirmed names a question that doesn't exist")
+		}
+	}
+	if save.entry == nil {
+		// The questions are about an entry.
+		return save, nil
+	}
+
+	// The questions, last: everything else about the request is in order.
+	// A confirmation for a question that doesn't arise is ignored.
+	reading := save.entry.Reading
+	if reading == nil && !slices.Contains(req.Confirmed, codeNoTemperature) {
+		return daySave{}, refuse(http.StatusConflict, codeNoTemperature, fieldTemperature,
+			"the entry has no temperature: ask, then send it again with no_temperature in confirmed")
+	}
+	if reading != nil && reading.Temperature.IsUnusual() && !slices.Contains(req.Confirmed, codeUnusualTemperature) {
+		return daySave{}, refuse(http.StatusConflict, codeUnusualTemperature, fieldTemperature,
+			"the temperature is outside 35.00–39.00 °C: ask, then send it again with unusual_temperature in confirmed")
+	}
+	return save, nil
+}
+
+// checkEntry applies each field's own rules to a sent entry and returns
+// the entry to save, or the first refusal.
+func checkEntry(e *entryRequest) (db.EntryValues, *refusal) {
 	const (
 		broken  = http.StatusBadRequest          // not what the endpoint reads
 		refused = http.StatusUnprocessableEntity // a value a rule refuses
-		ask     = http.StatusConflict            // a question first
 	)
 	var out db.EntryValues
 	var no *refusal
 	var err error
-
-	if req.Entry == nil {
-		return out, refuse(broken, codeBadRequest, fieldEntry, "entry is required")
-	}
-	e := req.Entry
 
 	// Required, and never guessed: an entry saved without it would say "no
 	// bleeding" for a field that was merely dropped.
@@ -558,23 +653,6 @@ func checkDay(req dayRequest) (db.EntryValues, *refusal) {
 			return out, refuse(refused, codeTemperatureOutOfRange, fieldTemperature, "temperature is outside 20.00–50.00 °C (68.00–122.00 °F)")
 		}
 		out.Reading = &db.Reading{Temperature: stored, MeasuredAt: at}
-	}
-
-	for _, name := range req.Confirmed {
-		if name != codeNoTemperature && name != codeUnusualTemperature {
-			return out, refuse(refused, codeInvalidValue, fieldConfirmed, "confirmed names a question that doesn't exist")
-		}
-	}
-
-	// The questions, last: everything else about the request is in order.
-	// A confirmation for a question that doesn't arise is ignored.
-	if out.Reading == nil && !slices.Contains(req.Confirmed, codeNoTemperature) {
-		return out, refuse(ask, codeNoTemperature, fieldTemperature,
-			"the entry has no temperature: ask, then send it again with no_temperature in confirmed")
-	}
-	if out.Reading != nil && out.Reading.Temperature.IsUnusual() && !slices.Contains(req.Confirmed, codeUnusualTemperature) {
-		return out, refuse(ask, codeUnusualTemperature, fieldTemperature,
-			"the temperature is outside 35.00–39.00 °C: ask, then send it again with unusual_temperature in confirmed")
 	}
 	return out, nil
 }

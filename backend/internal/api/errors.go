@@ -71,6 +71,9 @@ const (
 	// (docs/tech-stack.md §3). The code is the question.
 	codeNoTemperature      = "no_temperature"
 	codeUnusualTemperature = "unusual_temperature"
+	// "Did bleeding stop?" (fam-rules §6.3): the only question that needs
+	// the stored entries, so it is asked inside the transaction.
+	codeBleedingStopped = "bleeding_stopped"
 )
 
 // internalErrorJSON is errorBody{internal} already encoded, for the one
