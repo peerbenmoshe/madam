@@ -102,8 +102,14 @@ export type Day = {
 export type QuestionName =
   "no_temperature" | "unusual_temperature" | "bleeding_stopped";
 
-// The body of PUT /api/days/{date}.
-export type DayBody = { entry: Entry; confirmed: QuestionName[] };
+// The body of PUT /api/days/{date}: the entry, the cycle start, or both.
+// cycle_start is always sent, as the switch shows it: true makes the date a
+// start, false makes it not one.
+export type DayBody = {
+  entry?: Entry;
+  cycle_start: boolean;
+  confirmed: QuestionName[];
+};
 
 // ---- the words ----
 
@@ -120,8 +126,6 @@ export const TEMPERATURE_EXAMPLE = "36.45";
 export const CELSIUS = "°C";
 export const MEASURED_AT_LABEL = "Measured at";
 export const CYCLE_START_LABEL = "Cycle starts on this day";
-// Under the switch while it is shown but can't be used (until Slice 5).
-export const CYCLE_START_NOT_YET = "Cycle starts can't be changed here yet.";
 export const BLEEDING_LABEL = "Bleeding";
 export const SECRETION_LABEL = "Cervical secretion";
 export const DISTURBANCES_LABEL = "Disturbances";
@@ -332,6 +336,10 @@ export type DayForm = {
   cervixPosition: CervixPosition | null;
   symptoms: Symptom[];
   intercourse: Intercourse | null;
+
+  // The cycle-start switch. It starts at what the server stores, and is not
+  // part of the entry.
+  cycleStart: boolean;
 };
 
 // dayFormFrom fills the form from what the server holds for the day. A day
@@ -363,6 +371,7 @@ export function dayFormFrom(day: Day): DayForm {
     cervixPosition: entry?.cervix_position ?? null,
     symptoms: entry?.symptoms ?? [],
     intercourse: entry?.intercourse ?? null,
+    cycleStart: day.cycle.is_start,
   };
 }
 
@@ -417,49 +426,84 @@ export function dateProblem(date: string, today: string): string | null {
 }
 
 // dayBody turns a form without problems into the request. confirmed is the
-// questions she has answered "yes" to so far.
+// questions she has answered "yes" to so far, and day what the server said
+// about the day when it was opened.
+//
+// The switch is always sent. The entry is sent too, except on a day without
+// one where she flipped the switch and the entry would hold nothing: then
+// the start is saved alone, and nothing is asked (docs/tech-stack.md §8).
+// An untouched blank day still sends its entry, and is asked about it.
+export function dayBody(
+  form: DayForm,
+  confirmed: QuestionName[],
+  day: Day,
+): DayBody {
+  const entry = entryFrom(form);
+  const startAlone =
+    day.entry === null &&
+    form.cycleStart !== day.cycle.is_start &&
+    sameEntry(entry, entryFrom(dayFormFrom({ ...day, entry: null })));
+  return startAlone
+    ? { cycle_start: form.cycleStart, confirmed }
+    : { entry, cycle_start: form.cycleStart, confirmed };
+}
+
+// savedMessage is the toast after a save: what was done, by
+// docs/design-brief.md §7's rule. An entry saved with a start is still
+// "Entry saved".
+export function savedMessage(body: DayBody): string {
+  if (body.entry !== undefined) return SAVED;
+  return body.cycle_start ? CYCLE_START_SAVED : CYCLE_START_REMOVED;
+}
+
+// Two entries built by entryFrom hold the same answers. Their keys are
+// always in the same order, so their JSON is the same exactly then.
+function sameEntry(a: Entry, b: Entry): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// entryFrom is the entry as the form holds it.
 //
 // The time is sent only with a temperature: the server refuses one without
 // the other. An empty text is sent as null. A form whose temperature isn't
 // a number is a bug in the caller, so it throws rather than send a guess.
-export function dayBody(form: DayForm, confirmed: QuestionName[]): DayBody {
+function entryFrom(form: DayForm): Entry {
   const typed = parseTemperature(form.temperature);
   if (typed.kind === "invalid") {
     throw new Error("dayBody: the temperature isn't a number");
   }
   const hasReading = typed.kind === "value";
   return {
-    entry: {
-      temperature: hasReading
-        ? { hundredths: typed.hundredths, unit: "celsius" }
-        : null,
-      measured_at: hasReading ? form.measuredAt : null,
-      bleeding: form.bleeding,
-      secretion_category: form.secretionCategory,
-      sensation: form.sensation,
-      secretion_amount: form.secretionAmount,
-      secretion_description:
-        form.secretionDescription === "" ? null : form.secretionDescription,
-      cervix_firmness: form.cervixFirmness,
-      cervix_position: form.cervixPosition,
-      disturbances: form.disturbances,
-      symptoms: form.symptoms,
-      intercourse: form.intercourse,
-      notes: form.notes === "" ? null : form.notes,
-    },
-    confirmed,
+    temperature: hasReading
+      ? { hundredths: typed.hundredths, unit: "celsius" }
+      : null,
+    measured_at: hasReading ? form.measuredAt : null,
+    bleeding: form.bleeding,
+    secretion_category: form.secretionCategory,
+    sensation: form.sensation,
+    secretion_amount: form.secretionAmount,
+    secretion_description:
+      form.secretionDescription === "" ? null : form.secretionDescription,
+    cervix_firmness: form.cervixFirmness,
+    cervix_position: form.cervixPosition,
+    disturbances: form.disturbances,
+    symptoms: form.symptoms,
+    intercourse: form.intercourse,
+    notes: form.notes === "" ? null : form.notes,
   };
 }
 
 // ---- the questions ----
 
 // A question in Save's place (docs/design-brief.md §5 and §7): the words,
-// and the two specific answers. "yes" goes ahead.
+// and the two specific answers. "yes" goes ahead; "no" goes back to the
+// control the question is about, `field`.
 export type Ask = {
   name: QuestionName;
   question: string;
   yes: string;
   no: string;
+  field: "temperature" | "bleeding";
 };
 
 // questionFor gives the words of a question the server asked about this
@@ -472,6 +516,7 @@ export function questionFor(name: QuestionName, form: DayForm): Ask {
         question: "Save without a temperature?",
         yes: "Save without",
         no: "Add a temperature",
+        field: "temperature",
       };
     case "unusual_temperature": {
       const typed = parseTemperature(form.temperature);
@@ -486,6 +531,7 @@ export function questionFor(name: QuestionName, form: DayForm): Ask {
         question: `${shown} is unusual. Is it correct?`,
         yes: "Yes, save it",
         no: "No, fix it",
+        field: "temperature",
       };
     }
     // Asked when the entry is none or spotting and her most recent earlier
@@ -496,6 +542,7 @@ export function questionFor(name: QuestionName, form: DayForm): Ask {
         question: "Did bleeding stop?",
         yes: "Yes, it stopped",
         no: "No",
+        field: "bleeding",
       };
   }
 }
@@ -510,7 +557,7 @@ export function questionFor(name: QuestionName, form: DayForm): Ask {
 export function deleteQuestion(
   date: string,
   cycle?: DayCycle,
-): Omit<Ask, "name"> {
+): Omit<Ask, "name" | "field"> {
   const stays = cycle?.is_start
     ? ` Cycle ${cycle.start_number} still starts on this day.`
     : "";

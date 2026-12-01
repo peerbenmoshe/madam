@@ -22,6 +22,8 @@ const {
   deleteQuestion,
   hasExtraValues,
   NO_ENTRY_YET,
+  SAVED,
+  savedMessage,
   NOTES_TOO_LONG,
   TEMPERATURE_IMPOSSIBLE,
   TEMPERATURE_NOT_A_NUMBER,
@@ -55,8 +57,32 @@ const FULL_ENTRY = {
   intercourse: "protected",
   notes: "line one\nline two",
 };
-const FULL_DAY = { date: "2026-11-14", fixed_time: "07:00", entry: FULL_ENTRY };
-const EMPTY_DAY = { date: "2026-11-14", fixed_time: "06:30", entry: null };
+// 14/11/2026: day 14 of cycle 4, not a start, and nothing suggested.
+const QUIET = {
+  day: { kind: "in_cycle", number: 4, day: 14 },
+  is_start: false,
+  start_number: 5,
+  suggest_if_bleeding: false,
+};
+const FULL_DAY = {
+  date: "2026-11-14",
+  fixed_time: "07:00",
+  entry: FULL_ENTRY,
+  cycle: QUIET,
+};
+const EMPTY_DAY = {
+  date: "2026-11-14",
+  fixed_time: "06:30",
+  entry: null,
+  cycle: QUIET,
+};
+// The same day, as a cycle start.
+const STARTS = {
+  ...QUIET,
+  day: { ...QUIET.day, day: 1 },
+  is_start: true,
+  start_number: 4,
+};
 
 test("a day with no entry is a blank form, measured at her usual time", () => {
   assert.deepEqual(dayFormFrom(EMPTY_DAY), {
@@ -73,7 +99,14 @@ test("a day with no entry is a blank form, measured at her usual time", () => {
     cervixPosition: null,
     symptoms: [],
     intercourse: null,
+    cycleStart: false,
   });
+});
+
+test("the switch starts at what the server stores", () => {
+  assert.equal(dayFormFrom(EMPTY_DAY).cycleStart, false);
+  assert.equal(dayFormFrom({ ...EMPTY_DAY, cycle: STARTS }).cycleStart, true);
+  assert.equal(dayFormFrom({ ...FULL_DAY, cycle: STARTS }).cycleStart, true);
 });
 
 test("an entry fills the form, its temperature with two decimals", () => {
@@ -107,8 +140,9 @@ test("an entry without a temperature starts its time at the usual one", () => {
 // Saving replaces the whole entry. So every field the screen doesn't show
 // yet must go back exactly as it came, or saving would wipe it.
 test("an entry read, untouched and saved goes back exactly as it came", () => {
-  assert.deepEqual(dayBody(dayFormFrom(FULL_DAY), []), {
+  assert.deepEqual(dayBody(dayFormFrom(FULL_DAY), [], FULL_DAY), {
     entry: FULL_ENTRY,
+    cycle_start: false,
     confirmed: [],
   });
   const bare = {
@@ -127,13 +161,16 @@ test("an entry read, untouched and saved goes back exactly as it came", () => {
     notes: null,
   };
   assert.deepEqual(
-    dayBody(dayFormFrom({ ...EMPTY_DAY, entry: bare }), []).entry,
+    dayBody(dayFormFrom({ ...EMPTY_DAY, entry: bare }), [], {
+      ...EMPTY_DAY,
+      entry: bare,
+    }).entry,
     bare,
   );
 });
 
 test("a blank form becomes an entry with nothing but bleeding None", () => {
-  const body = dayBody(dayFormFrom(EMPTY_DAY), ["no_temperature"]);
+  const body = dayBody(dayFormFrom(EMPTY_DAY), ["no_temperature"], EMPTY_DAY);
   assert.deepEqual(body, {
     entry: {
       temperature: null,
@@ -150,6 +187,7 @@ test("a blank form becomes an entry with nothing but bleeding None", () => {
       intercourse: null,
       notes: null,
     },
+    cycle_start: false,
     confirmed: ["no_temperature"],
   });
 });
@@ -160,26 +198,134 @@ test("a typed temperature is sent as hundredths of Celsius, with its time", () =
     temperature: "36,6",
     measuredAt: "07:10",
   };
-  const { entry } = dayBody(form, []);
+  const { entry } = dayBody(form, [], EMPTY_DAY);
   assert.deepEqual(entry.temperature, { hundredths: 3660, unit: "celsius" });
   assert.equal(entry.measured_at, "07:10");
   // Spaces around it are fine.
   assert.equal(
-    dayBody({ ...form, temperature: " 36.62 " }, []).entry.temperature
-      .hundredths,
+    dayBody({ ...form, temperature: " 36.62 " }, [], EMPTY_DAY).entry
+      .temperature.hundredths,
     3662,
   );
 });
 
 test("empty text is sent as nothing, and text is sent as typed", () => {
   const form = { ...dayFormFrom(EMPTY_DAY), notes: "  two\nlines  " };
-  assert.equal(dayBody(form, []).entry.notes, "  two\nlines  ");
-  assert.equal(dayBody({ ...form, notes: "" }, []).entry.notes, null);
+  assert.equal(dayBody(form, [], EMPTY_DAY).entry.notes, "  two\nlines  ");
+  assert.equal(
+    dayBody({ ...form, notes: "" }, [], EMPTY_DAY).entry.notes,
+    null,
+  );
 });
 
 test("dayBody refuses a temperature that isn't a number", () => {
   assert.throws(() =>
-    dayBody({ ...dayFormFrom(EMPTY_DAY), temperature: "36." }, []),
+    dayBody({ ...dayFormFrom(EMPTY_DAY), temperature: "36." }, [], EMPTY_DAY),
+  );
+});
+
+// The switch travels with every save, as what she sees: on or off.
+test("the switch goes with the entry, on or off", () => {
+  const form = dayFormFrom(FULL_DAY);
+  assert.deepEqual(dayBody({ ...form, cycleStart: true }, [], FULL_DAY), {
+    entry: FULL_ENTRY,
+    cycle_start: true,
+    confirmed: [],
+  });
+  // On a start, turned off, with the entry.
+  const start = { ...FULL_DAY, cycle: STARTS };
+  const body = dayBody({ ...dayFormFrom(start), cycleStart: false }, [], start);
+  assert.equal(body.cycle_start, false);
+  assert.deepEqual(body.entry, FULL_ENTRY);
+});
+
+// tech-stack.md §8: on a day without an entry, a flipped switch and
+// nothing else saves the start alone, with no entry and so no question.
+test("a flipped switch on a blank day without an entry is sent alone", () => {
+  const on = dayBody(
+    { ...dayFormFrom(EMPTY_DAY), cycleStart: true },
+    [],
+    EMPTY_DAY,
+  );
+  assert.deepEqual(on, { cycle_start: true, confirmed: [] });
+  assert.equal("entry" in on, false);
+  // A start turned off, the same way.
+  const start = { ...EMPTY_DAY, cycle: STARTS };
+  assert.deepEqual(
+    dayBody({ ...dayFormFrom(start), cycleStart: false }, [], start),
+    { cycle_start: false, confirmed: [] },
+  );
+  // A time moved without a temperature is never saved, so it is still
+  // nothing.
+  assert.deepEqual(
+    dayBody(
+      { ...dayFormFrom(EMPTY_DAY), cycleStart: true, measuredAt: "09:15" },
+      [],
+      EMPTY_DAY,
+    ),
+    { cycle_start: true, confirmed: [] },
+  );
+});
+
+test("anything else on the form sends the entry with the switch", () => {
+  const flipped = { ...dayFormFrom(EMPTY_DAY), cycleStart: true };
+  for (const [what, change] of [
+    ["a temperature", { temperature: "36.50" }],
+    ["bleeding", { bleeding: "bleeding" }],
+    ["spotting", { bleeding: "spotting" }],
+    ["a secretion", { secretionCategory: "milky" }],
+    ["a disturbance", { disturbances: ["travel"] }],
+    ["notes", { notes: "x" }],
+    ["an extra answer", { sensation: "dry" }],
+    ["a description", { secretionDescription: "x" }],
+    ["a symptom", { symptoms: ["pms"] }],
+    ["intercourse", { intercourse: "none" }],
+  ]) {
+    const body = dayBody({ ...flipped, ...change }, [], EMPTY_DAY);
+    assert.ok(body.entry, what);
+    assert.equal(body.cycle_start, true, what);
+  }
+  // An untouched blank day still saves an entry, and is asked about it,
+  // whatever the switch shows: it wasn't flipped.
+  const start = { ...EMPTY_DAY, cycle: STARTS };
+  assert.ok(dayBody(dayFormFrom(EMPTY_DAY), [], EMPTY_DAY).entry);
+  assert.ok(dayBody(dayFormFrom(start), [], start).entry);
+  // A day with an entry always sends it, even with every answer cleared:
+  // the start alone would leave the old entry as it was.
+  const cleared = { ...dayFormFrom(EMPTY_DAY), cycleStart: true };
+  assert.deepEqual(
+    dayBody(cleared, [], FULL_DAY).entry,
+    dayBody(dayFormFrom(EMPTY_DAY), [], EMPTY_DAY).entry,
+  );
+  // A day with an entry always sends it: a flipped switch alone would
+  // otherwise need its own rule for what the entry becomes.
+  assert.deepEqual(
+    dayBody({ ...dayFormFrom(FULL_DAY), cycleStart: true }, [], FULL_DAY).entry,
+    FULL_ENTRY,
+  );
+});
+
+test("the toast names what was saved", () => {
+  const blank = dayFormFrom(EMPTY_DAY);
+  assert.equal(savedMessage(dayBody(blank, [], EMPTY_DAY)), SAVED);
+  assert.equal(SAVED, "Entry saved");
+  assert.equal(
+    savedMessage(dayBody({ ...blank, cycleStart: true }, [], EMPTY_DAY)),
+    "Cycle start saved",
+  );
+  const start = { ...EMPTY_DAY, cycle: STARTS };
+  assert.equal(
+    savedMessage(
+      dayBody({ ...dayFormFrom(start), cycleStart: false }, [], start),
+    ),
+    "Cycle start removed",
+  );
+  // An entry saved with a start is still an entry saved.
+  assert.equal(
+    savedMessage(
+      dayBody({ ...blank, cycleStart: true, notes: "x" }, [], EMPTY_DAY),
+    ),
+    SAVED,
   );
 });
 
@@ -457,6 +603,7 @@ test("the three questions, in the words of design-brief §7", () => {
     question: "Save without a temperature?",
     yes: "Save without",
     no: "Add a temperature",
+    field: "temperature",
   });
   // AC-14's own example.
   assert.deepEqual(questionFor("unusual_temperature", form), {
@@ -464,6 +611,7 @@ test("the three questions, in the words of design-brief §7", () => {
     question: "34.20 °C is unusual. Is it correct?",
     yes: "Yes, save it",
     no: "No, fix it",
+    field: "temperature",
   });
   // AC-7.
   assert.deepEqual(questionFor("bleeding_stopped", form), {
@@ -471,6 +619,8 @@ test("the three questions, in the words of design-brief §7", () => {
     question: "Did bleeding stop?",
     yes: "Yes, it stopped",
     no: "No",
+    // "No" goes back to the chosen Bleeding button.
+    field: "bleeding",
   });
 });
 

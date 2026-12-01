@@ -12,8 +12,8 @@ across the screen, and a second tab stranded on "Choose a new password".
 | `auth-first-use.mjs` | The second tab during a password reset, "this email already has an account", "Send it again" and its one-minute wait, on sign-up and on reset |
 | `onboarding.mjs` | The onboarding screen in every state: nothing answered, each answer, each limit on the date, a slow answer, each refusal the server can give, an account that can't be read, and the half hour after midnight in Israel. Staged: see below |
 | `onboarding-real.mjs` | Onboarding once, for real: a test account logs in, answers, and the real server stores it. Only with `make browser-check` |
-| `day.mjs` | The day screen in every state: an empty day, an entry, the live line, both questions, each refusal, the date box as the way between days, addresses that aren't a day, a lost connection, and a screen left open past midnight. Staged, like `onboarding.mjs` |
-| `day-real.mjs` | The day screen for real: the test account saves two days through the screen, and the real server asks its two questions and stores the answers. It onboards the account through the API if it hasn't been, so it also runs alone |
+| `day.mjs` | The day screen in every state: an empty day, an entry, the live line, the three questions (two in a row, and a change forgetting the answers), the line under the title, the cycle-start switch and what it says (AC-5, AC-6), a start saved alone or with an entry, each refusal, the date box as the way between days, addresses that aren't a day, a lost connection, and a screen left open past midnight. Staged, like `onboarding.mjs` |
+| `day-real.mjs` | The day screen for real: the test account saves days and cycle starts through the screen, and the real server asks its three questions, suggests a cycle (AC-5, AC-6, AC-7), renumbers the days after a start marked earlier (AC-8), and stores the answers. It clears the eleven days it uses first, and prints how long `GET` takes. It onboards the account through the API if it hasn't been, so it also runs alone |
 
 All of them also fail on any Content-Security-Policy violation.
 

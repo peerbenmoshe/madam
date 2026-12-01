@@ -1,4 +1,5 @@
 import { useId } from "react";
+import type { Ref } from "react";
 import type { Choice } from "./SegmentedControl.tsx";
 
 // The form's choices (docs/design-brief.md §5):
@@ -27,6 +28,9 @@ type OptionButtonsProps<T extends string> = {
   options: readonly Choice<T>[];
   // null while nothing is chosen yet.
   value: T | null;
+  // The fieldset, for a screen that sends the focus back to the chosen
+  // answer ("No" to "Did bleeding stop?").
+  ref?: Ref<HTMLFieldSetElement>;
 } & (
   | {
       // A question that always has an answer once one is tapped: bleeding.
@@ -42,11 +46,12 @@ type OptionButtonsProps<T extends string> = {
 );
 
 export function OptionButtons<T extends string>(props: OptionButtonsProps<T>) {
-  const { legend, legendHidden, hint, options, value } = props;
+  const { legend, legendHidden, hint, options, value, ref } = props;
   const name = useId();
   const clearHintId = useId();
   return (
     <fieldset
+      ref={ref}
       className="min-w-0"
       aria-describedby={props.clearable ? clearHintId : undefined}
     >
