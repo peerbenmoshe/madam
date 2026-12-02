@@ -74,6 +74,9 @@ _Amended in the Slice 5 plan (28 November 2026): Slice 5 is planned as nine
 PRs, without a migration; Slice 8 gains the half of AC-8 that needs
 statistics._
 
+_Amended in Slice 5 (1 December 2026): Slice 5 is done. Slices 6 and 7
+gain what it built to reuse (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -797,6 +800,31 @@ No new dependency. Not in this slice: a list or range of entries (Slice 6),
 a control that moves a start in one step, statistics (Slice 8), and the
 unit switch (Slice 9).
 
+**✅ Done (28 November – 1 December 2026, PRs #66–#74).** The cycle-start
+switch is live on production. The day screen says where a day falls ("Cycle
+4, day 8"), suggests a new cycle when Bleeding qualifies, saves a start with
+the entry or alone, and asks "Did bleeding stop?".
+- **AC-5, AC-6 and AC-7 pass** at the API (`day_cycle_test.go`), in the
+  staged browser check and against the real
+  server (`day-real.mjs`). **AC-8 passes except its statistics half,**
+  which Slice 8 carries: the renumbering is checked in `fam` (C10), at the
+  API and on the real screen's title line.
+- **AC-16 holds** for the four new queries and for `PUT`'s start: A's
+  `true` and `false` on B's start date never touch B's, and B's bleeding is
+  never A's lookback. As `madam_app`, locally and in CI.
+- **Built in the planned order,** with no migration, so no production
+  round. The order kept every deployed in-between state working: the page
+  could word `bleeding_stopped` before the server asked it, and the server
+  accepted `cycle_start` before the page sent it.
+- **No dependency added.**
+- **One planned check was changed:** the real pass doesn't onboard as "I
+  don't know", because `onboarding-real.mjs` always onboards the account
+  first with a known start. "?" is checked at the API and in the staged
+  check.
+- **Still open:** the screen on an iPhone (the time box, the home bar under
+  Save), and a phone set to a 12-hour clock; GET's time on production (8.6–11.9
+  ms median locally, six queries).
+
 ### Slice 6 — The graph, on real data
 
 Take the spike's result and connect it to the API. Date view, presets, custom
@@ -830,12 +858,32 @@ AC-13.
   - normal, disturbed, missing, normal doesn't connect;
   - a tag on a day without a temperature is a gap.
 
+*From Slice 5, as built* (`tech-stack.md` §3, §8):
+- **No endpoint returns a range yet.** `GET /api/days/{date}` answers one
+  day, with six queries in one transaction (8.6–11.9 ms median, locally).
+  The graph must not call it once per day.
+- **The cycle answer is already split for a range:** `readCycle`
+  (`internal/api/day_cycle.go`) reads the stored facts, and `cycleFor` needs
+  no database. A range builds `fam.NewCycles` once and asks `DayOf` per
+  day; `cycleDayFor` already gives the JSON's three kinds.
+- **The day popup's "Show day" lands on a screen that changes cycles:**
+  saving a start there renumbers the graph's days. The graph must read
+  again when it comes back, not keep what it had.
+- **The two bleeding rules share one lookback,** `readEarlier`: the most
+  recent earlier entry, whatever its date. The graph only shows bleeding;
+  it must not grow a second reading of "previous day".
+
 ### Slice 7 — Cycle view
 
 The second view on the graph: one cycle at a time, with previous/next navigation.
 Cycle day on the X axis, `?` inside an unknown-start cycle, blank outside any
 cycle. When the day popup steps out of the cycle shown, the view moves to the
 cycle holding that day (`design-brief.md` §6.2).
+
+*From Slice 5, as built:* the day screen's `cycleLine` (`lib/dayText.ts`)
+already words `in_cycle`, `unknown` ("?") and `outside` (blank); the view's
+X axis should take its kinds from the same JSON, not from its own reading
+of the dates.
 
 ### Slice 8 — Cycles and stats
 

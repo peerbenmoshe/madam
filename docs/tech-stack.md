@@ -48,6 +48,8 @@ _Amended after Slice 4 (16 November 2026):_ _§3, §6 and §8 each gain "As buil
 
 _Amended in the Slice 5 plan (28 November 2026):_ _§1.3 says why the cycle-start switch's message is not a third copy of a rule; §3 decides what the day endpoints add for cycles (GET's `cycle`, PUT's optional `entry` and `cycle_start`, the question `bleeding_stopped`); §8 decides the switch, the line under the title and how both are checked in a browser; §8.4 records the `minimatch` advisory as resolved._
 
+_Amended after Slice 5 (1 December 2026):_ _§3 and §8 each gain "As built in Slice 5": what was built and measured, and what the building changed (a `user_id` filter matters under RLS; a cleared entry is still sent; the real pass keeps its known start)._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -696,6 +698,59 @@ the question and the answer.
 **No migration** (`data-model.md` §4.3). Four new queries, each filtered by
 `user_id`: `GetMostRecentEarlierEntry`, `GetFirstEntryDate`,
 `EnsureCycleStart` (`ON CONFLICT DO NOTHING`) and `DeleteCycleStart`.
+
+### As built in Slice 5 (28 November – 1 December 2026, PRs #67–#69 and #72)
+
+Everything above was built as decided:
+
+```
+GET  /api/days/{date}  →  200 {"date", "fixed_time", "entry": {…} or null, "cycle": {…}}
+PUT  /api/days/{date}  ←  {"entry"?: {…}, "cycle_start"?: true|false, "confirmed": [...]}  →  200, GET's body
+```
+
+| Piece | File | What it does |
+|---|---|---|
+| `start_number` | `internal/fam/cycles.go`, `Cycles.StartNumber` | The starts before a date, plus 1 (`fam-rules.md` §5.1) |
+| The four queries | `internal/db/queries/entries.sql`, `cycle_starts.sql` | The two lookbacks; the switch's two writes. "No row" is `pgx.ErrNoRows`, never a `NULL` |
+| The cycle answer | `internal/api/day_cycle.go`: `readCycle`, `cycleFor`, `cycleDayFor` | `readCycle` reads the stored facts; `cycleFor` asks `fam`, with no database, so the vectors run through it directly |
+| One lookback | `day_cycle.go`, `readEarlier` | The suggestion and "Did bleeding stop?" both read it, so `fam-rules.md` §6.3's "the same lookback" holds by construction |
+| The question | `day_cycle.go`, `asksBleedingStopped` | `fam.AskBleedingStopped`, about what is stored before the writes |
+| The start | `day_cycle.go`, `writeCycleStart` | Left out does nothing; `true` and `false` are idempotent |
+| The body's rules | `day.go`, `checkDay` and `checkEntry` | `checkEntry` is Slice 4's field rules, moved unchanged; `checkDay` is about the whole body (neither field, the known names, the two stateless questions) |
+| The stored entry | `day.go`, `answerWithStored` | GET's read, shared with a `PUT` of the start alone |
+
+**Details settled while building:**
+- **`PUT` answered with `cycle` from PR 4,** not from PR 7: its contract is
+  "GET's body". It is read **after** the write. On an "I don't know"
+  account the first entry saved is where the unknown-start cycle begins,
+  so an answer read before the write would say `outside` while the next GET
+  says `unknown` (a mutation showed it).
+- **A body holding only `confirmed`, or `null`s,** counts as neither field:
+  400 on `entry`. An unknown name beside a start alone is still a 422.
+- **A `user_id` filter matters even under Row Level Security.** A
+  `DeleteCycleStart` without its filter, called by A with B's id, can't
+  reach B's row, but it deletes **A's own** start on that date. The first
+  test looked only at B's rows and passed with the filter removed; it now
+  also checks that A's start survives.
+- **Both writes or neither** rests on `InUserTx`: `TestInUserTxRollsBack`
+  writes two rows, then fails (by `fn`'s own error, and by a `CHECK`), and
+  finds neither. That is also why asking the question *after* the writes
+  would behave the same; the code asks first anyway, as decided.
+
+**Tests,** as `madam_app` where a database is needed: `TestCycleFor` (no
+database: C2, C4, C8, C9, C11, C12, C14, C15 and S1, S3–S5, as exact JSON);
+`TestDayCycle` (6: three days around onboarding's start, AC-5, AC-6,
+AC-16); `TestDaySavesACycleStart` (8,
+AC-8 among them: starts 1 Mar, 29 Mar, 1 May, and 20 Apr marked turns 25 Apr
+from cycle 2, day 28 into cycle 3, day 6); `TestDayBleedingStopped` (11:
+B1–B6, AC-7, two questions in a row); `TestDayCycleStartIsolation` (4,
+AC-16); `TestPutDayRefuses` now 101 cases; the queries' own behaviour and
+isolation tests, and the rollback test.
+
+**Measured** in the browser checks' real pass, against the local image and
+database (§8): GET's median over ten calls was **8.6–11.9 ms** in three
+runs.
+Production, through Supabase's pooler, is not measured.
 
 ---
 
@@ -2874,6 +2929,57 @@ Decisions only; "as built" follows. The words are `design-brief.md` §6.3's.
   title line renumbering after a start is marked earlier; a start saved on
   a day without an entry; a deleted entry leaving its start; and how long
   GET now takes, measured rather than guessed.
+
+### As built in Slice 5 (30 November – 1 December 2026, PRs #70, #71 and #73)
+
+Everything above was built as decided, except one check of the real pass
+(below). The pieces:
+
+| Piece | File |
+|---|---|
+| The words: `cycleLine`, `cycleStartMessage`, "Did bleeding stop?", the delete sentence, `savedMessage` | `lib/dayText.ts` (with tests) |
+| The body: `dayBody(form, confirmed, day)`, always with `cycle_start` | `lib/dayText.ts` |
+| The frame, the message and its live region | `components/Switch.tsx`, `message` |
+| "No" back to Bleeding | `questionFor` names each question's `field`; `OptionButtons` takes a `ref` |
+| The screen | `pages/DayPage.tsx` |
+
+**Details settled while building:**
+- **The start is sent alone only when** the day has no entry, the switch
+  differs from what is stored, and the entry would hold nothing. Two
+  assumptions, labelled in #73: an untouched blank day that is already a
+  start still asks "Save without a temperature?", because the switch wasn't
+  flipped; and a time moved without a temperature counts as nothing typed,
+  since the time is never saved without one.
+- **An existing entry with every answer cleared is still sent,** with the
+  switch flipped or not. Sending the start alone would keep the old entry
+  without a word. A mutation that survived found the missing case.
+- **The message's live region is always on the page,** empty and 0px tall
+  when the switch has nothing to say: a region is announced reliably only
+  if it existed before its text changed. A switch that never speaks ("Show
+  raw readings") has none. While framed, the switch is `aria-describedby`
+  its message. Berry on blush is 6.6:1.
+- **`/design`'s two cycle-start switches take their words from
+  `cycleStartMessage`,** so the gallery can't drift from the screen.
+
+**Checked in a browser** (`make browser-check`, against the built image,
+1 December 2026): 413 checks in six scripts, all passing: `auth-screens`
+107, `auth-first-use` 31, `onboarding` 42, `day` 150, `onboarding-real` 12,
+`day-real` 71.
+- `day.mjs` makes Slice 4's untestable change visible: "Yes" to 34.20,
+  "No" to "Did bleeding stop?", Save still carries the first answer; a
+  change sends `"confirmed": []`, and 34.20 is asked again.
+- `day-real.mjs` first clears its eleven days, removes any start on them,
+  and saves a None entry the day before them, so older data can't change
+  what it sees. Onboarding's start shows as "Cycle 1, day 1".
+- **Changed from the plan:** the real pass doesn't onboard as "I don't
+  know". `onboarding-real.mjs` always onboards the account first, with a
+  known start, and onboarding happens once. "?" is checked at the API
+  (`TestCycleFor`, `TestDaySaveAndRead`) and in the staged check.
+- **`make browser-check` runs the real passes from Claude's terminal too:**
+  the Makefile loads `.env` itself. `run.sh` called alone skips them.
+
+**Breakages,** each type-checked first: 6 and 5 of `dayText`, 4 of the
+switch, 8 of the screen (run in the image). All caught.
 
 ---
 
