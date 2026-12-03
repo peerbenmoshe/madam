@@ -50,6 +50,8 @@ _Amended in the Slice 5 plan (28 November 2026):_ _§1.3 says why the cycle-star
 
 _Amended after Slice 5 (1 December 2026):_ _§3 and §8 each gain "As built in Slice 5": what was built and measured, and what the building changed (a `user_id` filter matters under RLS; a cleared entry is still sent; the real pass keeps its known start)._
 
+_Amended in the Slice 6 plan (3 December 2026):_ _§3 decides the range endpoint, `GET /api/days?from&to`, and what each of its days carries; §8 decides the graph screen: Recharts 3.10.1 again, its address, a band axis, how it reads again, taps, density, the popup, no animation, and the order of the PRs._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -751,6 +753,113 @@ isolation tests, and the rollback test.
 database (§8): GET's median over ten calls was **8.6–11.9 ms** in three
 runs.
 Production, through Supabase's pooler, is not measured.
+
+### Decided in the Slice 6 plan (3 December 2026): a range of days
+
+Decisions only; "as built" follows. The graph needs every day of a window
+at once, and `GET /api/days/{date}` answers one day with six queries, so it
+must never be called once per day.
+
+**The address: `GET /api/days?from=2026-10-26&to=2026-11-08`.**
+
+| Option | For | Against |
+|---|---|---|
+| **`GET /api/days?from&to`** | The collection of the resource `/api/days/{date}` already names. The bot can read a range through it too | One more path shape under `/days` |
+| `GET /api/graph?from&to` | Honest that one screen uses it | It names a screen, not data |
+| `GET /api/entries?from&to` | Names the table | A day without an entry still has a cycle day, as Slice 4 found for one day |
+
+- **`from` and `to` are inclusive and both required.** A missing one is a
+  400 `bad_request` that names it. An unknown parameter, or one given
+  twice, is a 400 too: the query string's `DisallowUnknownFields`.
+- **Each date goes through `acceptedDate`** (the floor, `fam.CheckDate`),
+  as a day's date does, with `from` or `to` as the field.
+- **Then the range:** `fam.CheckRange`, at most 90 days and never reversed
+  (`fam-rules.md` §9.1, vectors R1–R8). Refused as 422 `range_reversed`
+  or `range_too_long`, about `to`.
+- **The server doesn't clamp to her first entry.** That is a rule about
+  what the page offers (`design-brief.md` §6.1). A window before it answers
+  days with no entries, which is true.
+- **An account that hasn't onboarded gets 409 `not_onboarded`,** as the
+  day endpoints do.
+
+**It answers every calendar day of the range,** in date order, not only
+days with entries. A day without an entry still has a cycle day for the
+row under the plot, and only Go works that out (§1.3). Rejected: entries
+only, with the page filling in the calendar and the cycle days.
+
+```json
+{
+  "from": "2026-10-26",
+  "to": "2026-11-08",
+  "unit": "celsius",
+  "first_entry": "2026-07-01",
+  "days": [
+    {
+      "date": "2026-11-05",
+      "fixed_time": "07:00",
+      "cycle": {"kind": "in_cycle", "number": 4, "day": 5},
+      "is_start": false,
+      "entry": {
+        "reading": {
+          "raw": 3662,
+          "value": 3655,
+          "measured_at": "07:45",
+          "adjusted": true,
+          "timing": "late",
+          "minutes_off": 45
+        },
+        "disturbed": false,
+        "disturbances": [],
+        "bleeding": "none",
+        "secretion_category": "milky",
+        "notes": null
+      }
+    }
+  ]
+}
+```
+
+- **`unit` once, every temperature in it,** in hundredths, as the day
+  endpoints answer.
+- **`first_entry`** is the date of her earliest entry, or `null`: what the
+  page's ‹ stops at.
+- **Per day:** `fixed_time` (`Schedule.FixedTime`), `cycle` (the same
+  `kind`, `number`, `day` as GET's `cycle.day`, so Slice 7's axis reads the
+  same JSON) and `is_start`. The cycle starts in the range are the days
+  with `is_start`; there is no second list.
+- **`entry` is `null` on a day without one,** and `reading` is `null` on an
+  entry without a temperature: AC-13's gap.
+- **`value` is the plotted number:** adjusted when the reading counts as
+  adjusted, raw otherwise. `raw` is what she typed. Both come from
+  `fam.Adjust` with the fixed time of that date, in her unit
+  (`Adjusted.Celsius` or `.Fahrenheit`). The page draws them and computes
+  neither, so there is still no third copy of the formula (§1.3).
+- **`adjusted` is `fam-rules.md` §3.4** (AC-3). `timing` is `"early"` or
+  `"late"`, and `minutes_off` the minutes between measured and fixed
+  ("45 min late"); both are `null` when the reading doesn't count as
+  adjusted, because the design shows no flag then.
+- **`disturbed` is sent,** though it is only "the list isn't empty"
+  (`fam-rules.md` §7): the page doesn't hold the definition.
+- **Only what the graph and the popup show.** Sensation, amount,
+  description, cervix, symptoms and intercourse stay on the day screen,
+  which reads `GET /api/days/{date}`.
+
+**Built once per range, never per day.** One `InUserTx` with five queries
+whatever the length: `GetUser`, `ListMeasurementTimePeriods`,
+`ListCycleStarts`, `GetFirstEntryDate` and a new `ListEntriesInRange` (the
+columns above, `user_id` and `entry_date BETWEEN`, served by the primary
+key). Then Go builds `fam.NewCycles` and the schedule once and walks the
+dates. `readCycle` gives up its first half as `readCycleFacts`, which both
+use. The range never calls `readEarlier`: the graph shows bleeding and
+asks nothing, so the one lookback stays one (`fam-rules.md` §6.3).
+
+**No migration.** `madam_app` already holds `SELECT` on `entries`, so there
+is no production round.
+
+| Status | New codes |
+|---|---|
+| 400 | `bad_request` on `from` or `to`: missing, unknown or repeated parameter |
+| 422 | `range_reversed`, `range_too_long` on `to`; `invalid_date`, `date_in_future`, `date_too_early` on either |
 
 ---
 
@@ -2980,6 +3089,138 @@ Everything above was built as decided, except one check of the real pass
 
 **Breakages,** each type-checked first: 6 and 5 of `dayText`, 4 of the
 switch, 8 of the screen (run in the image). All caught.
+
+### Decided in the Slice 6 plan (3 December 2026): the graph
+
+Decisions only; "as built" follows. The screen is `design-brief.md` §6.1,
+the popup §6.2; the data is §3's range.
+
+**Recharts 3.10.1 and `react-is` 19.3.1, exactly as the spike measured**
+(Pe'er). Looked up again on 2 December: 3.11.0 to 3.11.3 have shipped since
+(17–29 November). 3.11.0 changed how a `Line` with `stroke="none"` falls
+back to a fill, which is the spike's dots layer, and 3.11.2 changed the
+line animation's last frame. Both touch what the spike measured, and
+nothing in 3.11 is needed. Moving later is its own PR.
+
+**The address holds the window, and the open popup:**
+
+```
+/                                  the last 14 days, ending today
+/?days=30&to=2026-11-08            a preset
+/?from=2026-10-01&to=2026-11-08    a custom range
+…&day=2026-11-05                   the popup, open on that day
+```
+
+- **Paging and choosing a preset replace the address,** so Back doesn't
+  walk back through every page. **Opening the popup pushes, stepping in it
+  replaces, and Close goes back,** so a phone's Back button closes the
+  sheet (Pe'er).
+- **"Show day" pushes `/day/…` with `history.state` saying it came from the
+  graph.** Then the day screen's Back, Save and Delete go back in the
+  history: to the same window and popup, read again. Opened any other way,
+  they replace with `/` as now.
+- **A parameter the page can't use** (not a date, a future `to`, over 90
+  days) falls back to the default, by replacing the address.
+- `lib/routes.ts` reads and writes it, with tests, as it does `/day/…`.
+  `router.ts` gains the query string.
+
+**The graph reads again; the popup reads nothing.**
+- The popup shows the day from the range answer. Stepping out of the window
+  pages the graph, which reads the new window. Rejected: `GET
+  /api/days/{date}` per step (six queries and a round trip per swipe).
+- The app shows the day screen *instead of* the home screen, so coming back
+  from a day mounts the graph again, and it reads again. A start saved on
+  the day screen renumbers the graph's days (`build-order.md`, Slice 6).
+  The graph also reads again when the tab becomes visible, for a save on
+  another device.
+- The header ("Cycle 4, day 8.") reads `GET /api/days/{today}` and words it
+  with `cycleLine`. The window can be paged away from today.
+
+**The X axis is a band, not points.** The spike drew each day at a point,
+with padding at the ends. The mock draws columns (`cx = L + cw·(i + ½)`):
+today's shading, the cycle-start line at a column's left edge and the
+full-height tap targets all need column edges. So `XAxis scale="band"`,
+with the dots at the columns' centres.
+
+**The rows under the plot: measured, then picked by Pe'er.** Three ways,
+each tried on a throwaway branch, `spike/graph-rows` (never merged), with
+screenshots at 14 and 90 days, 390 and 360px. For each: how far a row's
+mark sits from its dot, in pixels read from the page; the labels at 90
+days; no sideways scroll; no CSP violation.
+
+| Option | For | Against |
+|---|---|---|
+| A custom X tick, four lines | Recharts places it | It is called only for the ticks it shows, so `interval={0}` and our own thinning; the row labels need room on the left; the start line is drawn twice |
+| An HTML grid below the chart, on the plot's margins | HTML text and buttons | A second coordinate system copying Recharts' band arithmetic, off when the Y axis's width changes |
+| A child of `LineChart` drawing the rows in the same SVG, from Recharts' hooks for the plot area and the axis's scale | One SVG, as the mock; the start line and today's shading cross plot and rows in one piece | Which hooks 3.10.1 exports is *unverified*: read from its type definitions first |
+
+**Taps and keys.**
+- One transparent rect per day, the column's full height, each with its own
+  click handler. Never Recharts' active index (CLAUDE.md, the graph spike).
+- `dayForColumn` (`lib/graph.ts`, tested) is the mock's rule: from 17px per
+  day, or on a day with an entry, the column's own day; narrower and
+  without an entry, the nearest day with a reading within `max(2,
+  ceil(N/14))` columns, else the column's own day.
+- **The chart is one tab stop with a moving focus:** ← → move between
+  columns, Enter and Space open one. Rejected: a tab stop per column, which
+  is 90 at 90 days. Each column has its label ("07/11/2026: 36.32 °C").
+
+**Density,** the mock's numbers: at 17px per day or more, every label and
+secretion letter shows, and dots have radius 5.5. Narrower, labels show on
+every `ceil(19/cw)`th day counting back from the last, letters go, and
+dots are 4 (from 9px) or 2.6. Ghosts are 0.62 of a dot. Day 1's circle
+always shows.
+
+**No animation of the chart** (`isAnimationActive={false}`).
+`design-brief.md` §8 lets motion answer a person's action only, and a line
+drawing itself when the page opens is not one. It also ends the headless
+first-frame problem (§8.3). The popup rises, and not with "reduce motion".
+
+**The line doesn't enter from the window's edge.** Its runs are computed
+inside the window, as in the spike. Entering would need the nearest
+reading before the window, a second lookback for a stub of line; the first
+visible reading starts the line (`fam-rules.md` §12.14, L8).
+
+**The legend's "Show raw readings" is kept per device** (Pe'er), in
+`localStorage`, read and written in `try`/`catch` and off whenever it
+can't be read. Settings (Slice 9) may move it into the account. Rejected
+for now: a column and an endpoint, with a migration's two PRs, for one
+switch; and off on every visit.
+
+**Not in this slice:** the Dates/Cycle toggle, hidden until Slice 7 builds
+the cycle view (Pe'er); "Cycles" and "Settings" in the app bar (Slices 8
+and 9), so "Log out" stays where it is. Code-splitting the graph's
+JavaScript: Vite's warning about a chunk over 500 KB is noted, not acted
+on.
+
+**How it is checked in a browser:**
+- `graph.mjs`, staged, like `day.mjs`: every preset, the paging limits,
+  the custom range's refusals (AC-11), the address, density at 7, 14, 30
+  and 90 days, a ring between joined neighbours (AC-10), a gap (AC-13), the
+  raw-readings switch (AC-15), no ghost for 36.50 at 07:01 (AC-3), L6 and
+  L9, a start over a gap, taps and keys, the popup's stepping, paging and
+  swipe, Back and Escape.
+- `graph-real.mjs`, nothing staged: the test account's days through the
+  real server; AC-3, AC-10, AC-13 and AC-15; a start saved on the day
+  screen renumbering the graph on return; and the median time of ten
+  90-day requests, measured.
+
+**The order of PRs,** one concern each, each deployable:
+1. these documents;
+2. `fam`: `CheckRange`, with R1–R8 first;
+3. the query `ListEntriesInRange`, with its isolation tests;
+4. `GET /api/days`;
+5. Recharts, alone;
+6. the page's library: the line's runs (L1–L9), the window, taps and
+   density, the address, the words;
+7. the chart on `/design`, with made-up data;
+8. the home screen's graph, with taps opening the day screen for now;
+9. the popup;
+10. the record.
+
+Between 5 and 7 comes the rows' measurement, and Pe'er's pick. Before 8
+merges, the two first-user checks of `build-order.md` §6, because 8 ships
+the graph.
 
 ---
 

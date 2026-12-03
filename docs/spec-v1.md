@@ -27,6 +27,9 @@ _Amended in the Slice 3 plan (14 November 2026):_
 - _**"Today" is the date on her device** (§4, §5.1, §13). The server refuses only a date that hasn't begun anywhere on Earth, and any date before 1 January 2000._
 - _**Onboarding is answered once** (§4)._
 
+_Amended in the Slice 6 plan (3 December 2026):_
+- _§9.3's narrow tap follows `design-brief.md` §6.1: a day **with an entry** opens itself; only a day without one snaps to the nearest reading._
+
 ## 1. Purpose
 
 A mobile-friendly web app that replaces a paper FAM/BBT chart. v1 covers recording daily data, charting temperatures, and showing cycle-length statistics. It gives **no fertility verdicts** (interpretation level B).
@@ -201,7 +204,7 @@ Note that the last two are different holes: a disturbed day is stepped over, a m
 - A small legend explains the dot types and the cycle-start line.
   - The ghost item appears only while ghosts are shown.
   - On desktop the legend is always visible in the top-right corner. On mobile it sits behind an "ⓘ" icon.
-- Tapping a dot or its ghost opens the **day popup**. When days are wide enough to tap one by one, tapping any day opens that day, including an empty one. When they are too narrow (30 days and more on a phone), a tap opens the nearest day with a reading. The popup shows:
+- Tapping a dot or its ghost opens the **day popup**. When days are wide enough to tap one by one, tapping any day opens that day, including an empty one. When they are too narrow (30 days and more on a phone), a tap on a day without an entry opens the nearest day with a reading. The popup shows:
   - raw value, adjusted value (labeled as an estimate), and measurement time (the raw value always shows here, whatever the ghost toggle says);
   - the late/early indicator and the disturbance tags;
   - bleeding, cervical secretion and the notes;

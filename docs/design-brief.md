@@ -19,6 +19,10 @@ start's entry, and of "Did bleeding stop?"._
 _Amended after Slice 5 (1 December 2026): §6.3 says what was built for the
 cycle-start switch and the line under the title._
 
+_Amended in the Slice 6 plan (3 December 2026): §6.1 and §6.2 say what
+Slice 6 builds of the graph and the popup, and what waits; §9's note on the
+rows under the plot says how they will be measured._
+
 This file is the **source of truth for how Madam looks and how its screens
 behave to the touch**. `spec-v1.md` says what the app does, and
 `fam-rules.md` says how each rule computes. Where this file and the mock
@@ -267,6 +271,24 @@ opens exactly that day,** including empty days. Narrower, a column without
 an entry opens the nearest day with a reading, within about one column per
 14 days visible. Each column is focusable and opens on Enter or Space.
 
+**In Slice 6** (planned 3 December 2026; `tech-stack.md` §3 and §8):
+- **The Dates/Cycle toggle is hidden** until Slice 7 builds the cycle view
+  (Pe'er). Until then the controls start with the presets.
+- **The app bar keeps "Log out"** until Settings (Slice 9); "Cycles" and
+  "Settings" arrive with their screens.
+- **The days are columns,** as drawn above: each dot at its column's
+  centre, the cycle-start line on its left edge. The spike drew points.
+- **The rows under the plot** are aligned one of three ways, measured
+  first and picked by Pe'er (§9).
+- **"Show raw readings" is remembered per device,** off until turned on.
+- **The chart doesn't animate:** no line drawing itself in when the page
+  opens (§8). The line starts at the window's first reading; it never
+  comes in from the edge.
+- **The chart is one stop for Tab,** and ← → move between its columns.
+  Each column is still focusable and opens on Enter or Space.
+- **"Add today's entry"** opens the day screen, and coming back shows the
+  graph where it was, read again.
+
 ### 6.2 The day popup
 
 - **One fixed height on every day:** `min(88%, max(56%, 440px))` of the
@@ -289,6 +311,20 @@ an entry opens the nearest day with a reading, within about one column per
 - **Stepping past the edge of the graph pages the graph,** with the same
   paging as the arrows. In Cycle view it moves to the cycle holding that
   day.
+
+**In Slice 6** (planned 3 December 2026; `tech-stack.md` §8):
+- **The open popup is in the address** (Pe'er). A phone's Back button
+  closes it, and coming back from "Show day" reopens it on that day, read
+  again.
+- **While the graph pages,** the popup keeps its height and its locked
+  parts, and the middle waits for the new window's answer.
+- **The words:** "Nothing logged on this day.", "No temperature on this
+  day.", "Estimate. Adjusted from 36.37 °C to your usual time, 07:00.",
+  "45 min late" (or "early"), "Disturbed, so the line skips this
+  reading.", and "Cycle 4 starts on this day". They are in
+  `lib/graphText.ts`, with tests.
+- **Swipe** is the mock's: a sideways movement of more than 60px, and more
+  than 1.5 times the vertical one.
 
 ### 6.3 Day entry
 
@@ -502,6 +538,11 @@ cycle. It can't be undone.").
   lines, or an HTML grid below the chart that uses the plot's exact left
   and right margins. The spike didn't try either; Slice 6 measures it, with
   screenshots at 14 and 90 days.
+  *Planned in Slice 6 (3 December 2026):* a third way joins the two, rows
+  drawn in the chart's own SVG from Recharts' plot area and scale. All
+  three are tried on a throwaway branch at 14 and 90 days, 390 and 360px,
+  and Pe'er picks from the screenshots and the measured alignment
+  (`tech-stack.md` §8).
 - **The popup layout** is a flex column with a fixed height. The middle has
   `flex: 1; min-height: 0; overflow-y: auto`; without `min-height: 0` it
   grows instead of scrolling. The scroll shadows are four layered

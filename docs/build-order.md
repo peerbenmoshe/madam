@@ -77,6 +77,10 @@ statistics._
 _Amended in Slice 5 (1 December 2026): Slice 5 is done. Slices 6 and 7
 gain what it built to reuse (below)._
 
+_Amended in the Slice 6 plan (3 December 2026): Slice 6 is planned as ten
+PRs, without a migration, with a measurement stop for the rows under the
+plot (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -872,6 +876,47 @@ AC-13.
 - **The two bleeding rules share one lookback,** `readEarlier`: the most
   recent earlier entry, whatever its date. The graph only shows bleeding;
   it must not grow a second reading of "previous day".
+
+*Planned (3 December 2026).* What the lines above didn't say:
+- **Recharts 3.10.1, as the spike measured** (Pe'er), not 3.11, whose
+  first release changed the dots layer the spike relied on.
+- **One range endpoint, `GET /api/days?from&to`,** every day of at most 90,
+  built with five queries whatever the length. The plotted value, the
+  raw value, "adjusted?", the timing flag and the cycle day all come from
+  Go. No migration (`tech-stack.md` §3).
+- **The window and the open popup are in the address,** so Back returns to
+  them, read again, and a phone's Back closes the popup (Pe'er).
+- **The rows under the plot are measured three ways** before one is
+  picked (Pe'er), between PRs 5 and 7.
+- **The two readings are rules now** (`fam-rules.md` §7), with vectors
+  L1–L9 tested in the page; the range cap has R1–R8.
+- **"Show raw readings" is per device; Dates/Cycle is hidden** until
+  Slice 7 (Pe'er). No animation; the line never enters from the edge.
+
+The decisions are in `tech-stack.md` (§3: the range; §8: the screen),
+`fam-rules.md` (§7, §9.1, §12.9, §12.14), `design-brief.md` (§6.1, §6.2,
+§9) and `spec-v1.md` (§9.3). One concern per PR, merged one at a time, in
+this order:
+1. these documents;
+2. `internal/fam`: `CheckRange`, with R1–R8 first;
+3. the query `ListEntriesInRange`, with its isolation tests, as
+   `madam_app`; no handler uses it yet;
+4. `GET /api/days`, built from `readCycleFacts`, split out of
+   `readCycle`;
+5. Recharts and `react-is`, alone; then the rows' measurement and Pe'er's
+   pick;
+6. the page's library, without React: the line's runs, the window and its
+   paging, taps and density, the address, the words;
+7. the chart on `/design`, with made-up data. Once merged, it is what the
+   first user looks at on her phone (§6);
+8. the home screen's graph, its controls and browser checks, staged and
+   real. Taps open the day screen until 9. **Merged only after both
+   first-user checks of §6;**
+9. the day popup;
+10. the record: what was built and measured, `build-log.md`, `CLAUDE.md`.
+
+No new dependency beyond Recharts and `react-is`. Not in this slice: the
+cycle view (Slice 7), statistics (Slice 8), the unit switch (Slice 9).
 
 ### Slice 7 — Cycle view
 
