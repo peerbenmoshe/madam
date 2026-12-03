@@ -145,6 +145,74 @@ func (q *Queries) GetMostRecentEarlierEntry(ctx context.Context, arg GetMostRece
 	return i, err
 }
 
+const listEntriesInRange = `-- name: ListEntriesInRange :many
+SELECT
+    entry_date,
+    temperature_milli_c,
+    measured_at,
+    bleeding,
+    secretion_category,
+    disturbances,
+    notes
+FROM entries
+WHERE user_id = $1
+  AND entry_date BETWEEN $2 AND $3
+ORDER BY entry_date
+`
+
+type ListEntriesInRangeParams struct {
+	UserID   pgtype.UUID
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+type ListEntriesInRangeRow struct {
+	EntryDate         pgtype.Date
+	TemperatureMilliC pgtype.Int4
+	MeasuredAt        pgtype.Time
+	Bleeding          BleedingLevel
+	SecretionCategory NullSecretionCategory
+	Disturbances      []string
+	Notes             pgtype.Text
+}
+
+// ListEntriesInRange returns the user's entries from from_date to to_date,
+// both included, in date order: what the graph and its day popup show
+// (docs/tech-stack.md §3, GET /api/days). Only those columns, so the day
+// screen's other fields never travel with a range. Days without an entry
+// have no row; the handler answers them from the calendar. The range's
+// length is checked before this runs (fam.CheckRange), and the primary key
+// (user_id, entry_date) serves it. Run it through Store.InUserTx: Row Level
+// Security hides every other user's rows even if the user_id asked for is
+// someone else's.
+func (q *Queries) ListEntriesInRange(ctx context.Context, arg ListEntriesInRangeParams) ([]ListEntriesInRangeRow, error) {
+	rows, err := q.db.Query(ctx, listEntriesInRange, arg.UserID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEntriesInRangeRow
+	for rows.Next() {
+		var i ListEntriesInRangeRow
+		if err := rows.Scan(
+			&i.EntryDate,
+			&i.TemperatureMilliC,
+			&i.MeasuredAt,
+			&i.Bleeding,
+			&i.SecretionCategory,
+			&i.Disturbances,
+			&i.Notes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertEntry = `-- name: UpsertEntry :one
 INSERT INTO entries (
     user_id,

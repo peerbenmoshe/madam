@@ -142,3 +142,26 @@ FROM entries
 WHERE user_id = sqlc.arg(user_id)
 ORDER BY entry_date
 LIMIT 1;
+
+-- name: ListEntriesInRange :many
+-- ListEntriesInRange returns the user's entries from from_date to to_date,
+-- both included, in date order: what the graph and its day popup show
+-- (docs/tech-stack.md §3, GET /api/days). Only those columns, so the day
+-- screen's other fields never travel with a range. Days without an entry
+-- have no row; the handler answers them from the calendar. The range's
+-- length is checked before this runs (fam.CheckRange), and the primary key
+-- (user_id, entry_date) serves it. Run it through Store.InUserTx: Row Level
+-- Security hides every other user's rows even if the user_id asked for is
+-- someone else's.
+SELECT
+    entry_date,
+    temperature_milli_c,
+    measured_at,
+    bleeding,
+    secretion_category,
+    disturbances,
+    notes
+FROM entries
+WHERE user_id = sqlc.arg(user_id)
+  AND entry_date BETWEEN sqlc.arg(from_date) AND sqlc.arg(to_date)
+ORDER BY entry_date;
