@@ -48,3 +48,29 @@ func CheckDate(d Date, now time.Time) error {
 	}
 	return nil
 }
+
+// MaxRangeDays is the longest range of dates the app reads at once, both
+// ends included (fam-rules §9.1): the graph's longest preset.
+const MaxRangeDays = 90
+
+var (
+	// ErrRangeReversed: a range that ends before it starts.
+	ErrRangeReversed = errors.New("range ends before it starts")
+	// ErrRangeTooLong: a range of more than MaxRangeDays days.
+	ErrRangeTooLong = errors.New("range is longer than 90 days")
+)
+
+// CheckRange reports whether from to to, both included, may be read as one
+// range (fam-rules §9.1). It returns ErrRangeReversed when to is before
+// from, whatever the length, ErrRangeTooLong when the range has more than
+// MaxRangeDays days, and nil otherwise. Each date is checked on its own
+// first, by CheckDate; this rule is about the two together.
+func CheckRange(from, to Date) error {
+	if to.Before(from) {
+		return ErrRangeReversed
+	}
+	if to.DaysSince(from)+1 > MaxRangeDays {
+		return ErrRangeTooLong
+	}
+	return nil
+}

@@ -776,7 +776,9 @@ accepted.
 | R7 | 1 Dec 2027 | 29 Feb 2028 | 91 | refused: too long; 29 February counts |
 | R8 | 8 Nov 2026 | 1 Apr 2026 | — | refused: **reversed**, not too long |
 
-R3 and R4 are the edge, one day apart; R8 fixes the order of the checks.
+R3 and R4 are the edge, one day apart. R8 fixes which refusal a reversed
+range gets: a length measured without its sign (`|to − from| + 1`) would
+call it too long.
 
 ### 12.10 Written dates and times
 

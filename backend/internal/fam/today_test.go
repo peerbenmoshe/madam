@@ -79,3 +79,45 @@ func TestEarliestDate(t *testing.T) {
 		t.Errorf("EarliestDate() = %v, want 2000-01-01", got)
 	}
 }
+
+// TestCheckRange is fam-rules §12.9's ranges (§9.1): at most 90 days, both
+// ends included, and a reversed range is refused as reversed whatever its
+// length.
+func TestCheckRange(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		from, to string
+		days     int   // the table's "Days" column; 0 for a reversed range
+		want     error // nil: accepted
+	}{
+		{"R1: one day is a range", "2026-11-01", "2026-11-01", 1, nil},
+		{"R2: two weeks", "2026-11-01", "2026-11-14", 14, nil},
+		{"R3: the cap itself", "2026-08-10", "2026-11-07", 90, nil},
+		{"R4: one day over", "2026-08-10", "2026-11-08", 91, ErrRangeTooLong},
+		{"R5: reversed", "2026-11-02", "2026-11-01", 0, ErrRangeReversed},
+		{"R6: 90 days, no 29 February", "2027-12-01", "2028-02-28", 90, nil},
+		{"R7: 29 February counts", "2027-12-01", "2028-02-29", 91, ErrRangeTooLong},
+		{"R8: reversed, not too long", "2026-11-08", "2026-04-01", 0, ErrRangeReversed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			from, to := date(t, c.from), date(t, c.to)
+			// The vector's own count, so a miscounted row fails here
+			// instead of passing against a wrong edge.
+			if c.days > 0 {
+				if got := to.DaysSince(from) + 1; got != c.days {
+					t.Fatalf("the vector says %d days, but %s to %s is %d", c.days, c.from, c.to, got)
+				}
+			}
+			err := CheckRange(from, to)
+			if !errors.Is(err, c.want) {
+				t.Errorf("CheckRange(%s, %s) = %v, want %v", c.from, c.to, err, c.want)
+			}
+		})
+	}
+}
+
+func TestMaxRangeDays(t *testing.T) {
+	if MaxRangeDays != 90 {
+		t.Errorf("MaxRangeDays = %d, want 90 (fam-rules §9.1)", MaxRangeDays)
+	}
+}
