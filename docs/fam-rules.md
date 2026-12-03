@@ -20,6 +20,12 @@ _Amended in the Slice 5 plan (28 November 2026): §5.1 defines
 §6.2 says what "moving" a start means on the day screen; §12.3 gains
 vectors C15–C17._
 
+_Amended in the Slice 6 plan (3 December 2026): §7 decides the graph spike's
+two readings (a missing day ends the line even after a disturbed one; a tag
+on a day without a temperature is a gap); §9.1 gains the 90-day cap on a
+range of dates, with vectors R1–R8 (§12.9); §12.14 gains the line's vectors
+L1–L9._
+
 ---
 
 ## 1. Provenance and honesty
@@ -363,6 +369,20 @@ arithmetic and nothing about cycles.
 Note the contrast with a day that has no reading at all, which produces a **gap**
 in the line. Two different holes: one the line steps over, one it stops at.
 
+*Decided in the Slice 6 plan (3 December 2026),* two cases the rules above
+didn't name, found in the graph spike (`tech-stack.md` §8.3, E6 and E18):
+
+- **A missing day ends the line, even after a disturbed one.** Normal,
+  disturbed, missing, normal: the line stops at the first normal reading
+  and starts again at the second. Stepping over the disturbed day would
+  mean crossing the missing one, and a line never crosses a gap.
+- **A disturbance tag on a day without a temperature is a gap,** not a
+  ring. Disturbed describes a reading, and there is none to step over.
+
+The line is drawn by the page (`tech-stack.md` §1.3, the one presentational
+exception), so §12.14's vectors are tested there, in
+`frontend/src/lib/segments.test.mjs`.
+
 **Symptoms** (`breast_tenderness`, `bloating`, `pms`) are recorded only. They
 never affect the chart. This is why they are a separate column from disturbances.
 
@@ -400,6 +420,7 @@ practice.
 | One entry per date | Picking an existing date opens it for editing (AC-4) | Database primary key |
 | No future dates (§9.1) | Rejected | Go |
 | No date before **1 January 2000** (§9.1) | Rejected | Go |
+| A range of dates longer than **90 days**, or ending before it starts (§9.1) | Rejected | Go, and the page's date boxes |
 | A date or a time of day not written exactly as §9.2 says | Rejected | Go |
 | Temperature outside **35.00–39.00 °C** | **Question**: "This temperature is unusual, is it correct?" Yes saves, No returns to the field | Go |
 | Temperature outside **20.00–50.00 °C** | **Rejected** with a clear message | Go, with a database `CHECK` as backstop |
@@ -449,6 +470,22 @@ going around her own page.
 **No date before 1 January 2000.** A floor for a mangled year (0002, 1026),
 not a judgement about plausible cycles: cycles still have no maximum length
 (§5.1). It is never wrong for a real person and can be tuned.
+
+**A range of dates is at most 90 days** (added in the Slice 6 plan,
+3 December 2026; `spec-v1.md` §9.1). The graph reads its days as one
+range, `from` to `to`, both included:
+
+```
+days(from, to) = to − from + 1
+a range is refused  ⇔  to < from  (reversed)
+                    or days(from, to) > 90  (too long)
+```
+
+A reversed range is refused as reversed, whatever its length. Each of the
+two dates is first checked on its own by the rules above, so a range can't
+reach into the future or before the floor. Days are calendar days, so a
+range across 29 February counts it. The page's date boxes refuse the same
+ranges (AC-11); this is the server's half, as for future dates.
 
 ### 9.2 How dates and times are written
 
@@ -725,6 +762,22 @@ in 2026. Israel is at UTC+2 in November.
 FD2 is the case the rule exists for, and FD3 and FD4 are its edge, one
 minute apart.
 
+*Ranges, added in the Slice 6 plan (§9.1).* Each date on its own is
+accepted.
+
+| # | From | To | Days | Expected |
+|---|---|---|---|---|
+| R1 | 1 Nov 2026 | 1 Nov 2026 | 1 | accepted: one day is a range |
+| R2 | 1 Nov 2026 | 14 Nov 2026 | 14 | accepted |
+| R3 | 10 Aug 2026 | 7 Nov 2026 | 90 | accepted: the cap itself |
+| R4 | 10 Aug 2026 | 8 Nov 2026 | 91 | refused: too long |
+| R5 | 2 Nov 2026 | 1 Nov 2026 | — | refused: reversed |
+| R6 | 1 Dec 2027 | 28 Feb 2028 | 90 | accepted |
+| R7 | 1 Dec 2027 | 29 Feb 2028 | 91 | refused: too long; 29 February counts |
+| R8 | 8 Nov 2026 | 1 Apr 2026 | — | refused: **reversed**, not too long |
+
+R3 and R4 are the edge, one day apart; R8 fixes the order of the checks.
+
 ### 12.10 Written dates and times
 
 Added in Slice 3 (§9.2).
@@ -820,6 +873,36 @@ Added in Slice 4 (§9.5).
 | X5 | a secretion description of 200 characters | accepted |
 | X6 | a secretion description of 201 characters | rejected |
 | X7 | empty notes | accepted: the same as none |
+
+### 12.14 The line
+
+Added in the Slice 6 plan (§7). Each vector is a window of consecutive
+days, numbered from 1:
+
+- **T** a reading;
+- **D** a disturbed reading;
+- **M** no entry;
+- **N** an entry without a temperature;
+- **X** an entry without a temperature, with a disturbance tag.
+
+The result is the lines drawn, each written as the days it passes through, in order. A
+disturbed reading is a ring and is never on a line, and every reading has
+its dot or ring whether or not a line passes through it.
+
+| # | Days | Lines | Source |
+|---|---|---|---|
+| L1 | T D T | 1, 3 | AC-10: the ring is stepped over |
+| L2 | T D D T | 1, 4 | two rings in a row |
+| L3 | T M T | none: two lone dots | a missing day is a gap |
+| L4 | T M M M T | none | a longer gap |
+| L5 | T N T | none | AC-13: an entry without a temperature is a gap |
+| L6 | T D M T | none: a dot, a ring, a dot | §7: a missing day ends the line after a ring |
+| L7 | M T M | none: one lone dot | a lone reading draws no line |
+| L8 | D T T | 2, 3 | a ring at the window's left edge; the line starts on day 2 |
+| L9 | T X T | none: two lone dots | §7: a tag without a temperature is a gap, not a ring |
+
+The line never enters from outside the window (`tech-stack.md` §8): in L8,
+nothing is drawn to the left of day 2 whatever came before day 1.
 
 ---
 
