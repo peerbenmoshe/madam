@@ -168,6 +168,14 @@ else
 	fail "PUT /api/days/2026-11-06 without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}}; got $status '$(head -c 120 "$tmp/body")'"
 fi
 
+# The graph's range too (Slice 6): refused before its query string is read.
+status=$(fetch '/api/days?from=2026-10-26&to=2026-11-08')
+if [ "$status" = 401 ] && is_api_error unauthorized && [ "$(header Cache-Control)" = no-store ]; then
+	pass "/api/days?from&to without a token: 401 as a JSON error, no-store"
+else
+	fail "/api/days?from&to without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}} with no-store; got $status '$(head -c 120 "$tmp/body")', $(header Cache-Control)"
+fi
+
 status=$(fetch /api/days/2026-11-06/entry -X DELETE)
 if [ "$status" = 401 ] && is_api_error unauthorized && [ "$(header Cache-Control)" = no-store ]; then
 	pass "DELETE /api/days/2026-11-06/entry without a token: 401 as a JSON error, no-store"
@@ -201,7 +209,7 @@ else
 fi
 
 # Nothing under /api/ may reach the page.
-for path in /api /api/ /api/nope /api/health/extra /api/me/extra /api/days /api/days/2026-11-06/extra /api/days/2026-11-06/entry/extra; do
+for path in /api /api/ /api/nope /api/health/extra /api/me/extra /api/days/ /api/days/2026-11-06/extra /api/days/2026-11-06/entry/extra; do
 	expect_404 "$path"
 done
 

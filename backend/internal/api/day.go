@@ -346,21 +346,45 @@ type dayAccount struct {
 // the fixed time is the row onboarding writes, and reading a day creates
 // nothing.
 func readDayAccount(ctx context.Context, q *db.Queries, id pgtype.UUID, date fam.Date) (dayAccount, error) {
-	user, err := onboardedUser(ctx, q, id)
+	settings, err := readAccountSettings(ctx, q, id)
 	if err != nil {
 		return dayAccount{}, err
 	}
+	return dayAccount{
+		unit:         settings.unit,
+		fixedTime:    settings.schedule.FixedTime(date),
+		startUnknown: settings.startUnknown,
+	}, nil
+}
+
+// accountSettings is what an answer about any number of days needs from
+// the account: dayAccount is one date's view of it.
+type accountSettings struct {
+	unit db.TemperatureUnit
+	// schedule gives the fixed measurement time of any date (§4).
+	schedule     fam.Schedule
+	startUnknown bool
+}
+
+// readAccountSettings reads the account's unit, its measurement times and
+// its onboarding answer, with two queries. It returns errNotOnboarded as
+// readDayAccount does.
+func readAccountSettings(ctx context.Context, q *db.Queries, id pgtype.UUID) (accountSettings, error) {
+	user, err := onboardedUser(ctx, q, id)
+	if err != nil {
+		return accountSettings{}, err
+	}
 	periods, err := q.ListMeasurementTimePeriods(ctx, id)
 	if err != nil {
-		return dayAccount{}, fmt.Errorf("read the measurement times: %w", err)
+		return accountSettings{}, fmt.Errorf("read the measurement times: %w", err)
 	}
 	schedule, err := db.ScheduleFromRows(periods)
 	if err != nil {
-		return dayAccount{}, fmt.Errorf("the measurement times: %w", err)
+		return accountSettings{}, fmt.Errorf("the measurement times: %w", err)
 	}
-	return dayAccount{
+	return accountSettings{
 		unit:         user.TemperatureUnit,
-		fixedTime:    schedule.FixedTime(date),
+		schedule:     schedule,
 		startUnknown: user.CycleStartUnknown,
 	}, nil
 }

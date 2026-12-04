@@ -27,11 +27,23 @@ import (
 // across packages without a package of their own.
 func testStore(t *testing.T) *db.Store {
 	t.Helper()
+	return testStoreTraced(t, nil)
+}
+
+// testStoreTraced is testStore with tracer watching every statement the
+// pool sends, or none when tracer is nil (days_test.go counts queries).
+func testStoreTraced(t *testing.T, tracer pgx.QueryTracer) *db.Store {
+	t.Helper()
 	url := os.Getenv("MADAM_TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("MADAM_TEST_DATABASE_URL is not set; run make test-integration")
 	}
-	pool, err := pgxpool.New(t.Context(), url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatalf("parse MADAM_TEST_DATABASE_URL: %v", err)
+	}
+	cfg.ConnConfig.Tracer = tracer
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("create pool: %v", err)
 	}

@@ -239,7 +239,12 @@ type onboardingSetup struct {
 
 func newOnboardingSetup(t *testing.T) onboardingSetup {
 	t.Helper()
-	store := testStore(t)
+	return newSetupWith(t, testStore(t))
+}
+
+// newSetupWith is newOnboardingSetup on a store of the caller's.
+func newSetupWith(t *testing.T, store *db.Store) onboardingSetup {
+	t.Helper()
 	key, pub := newKey(t, testKid)
 	tv := newTestVerifier(t, pub)
 	return onboardingSetup{
