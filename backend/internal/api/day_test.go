@@ -358,8 +358,9 @@ func TestPutDayRefusesTheWrongKindOfBody(t *testing.T) {
 		}
 	})
 
+	// /api/days itself is the range since Slice 6 (days_test.go).
 	t.Run("no path below or beside a day", func(t *testing.T) {
-		for _, path := range []string{"/api/days", "/api/days/", "/api/days/" + dayToday + "/", "/api/days/" + dayToday + "/notes"} {
+		for _, path := range []string{"/api/days/", "/api/days/" + dayToday + "/", "/api/days/" + dayToday + "/notes"} {
 			rec := sendDay(t, router, http.MethodGet, path, "", "", nil)
 			decodeAPIError(t, rec, http.StatusNotFound)
 		}

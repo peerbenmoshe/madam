@@ -52,16 +52,32 @@ const (
 // about what is stored: a first entry, saved, is where an unknown-start
 // cycle begins.
 func readCycle(ctx context.Context, q *db.Queries, id pgtype.UUID, startUnknown bool, date fam.Date) (cycleResponse, error) {
+	facts, err := readCycleFacts(ctx, q, id, startUnknown)
+	if err != nil {
+		return cycleResponse{}, err
+	}
+	earlier, err := readEarlier(ctx, q, id, date)
+	if err != nil {
+		return cycleResponse{}, err
+	}
+	return cycleFor(date, facts, earlier)
+}
+
+// readCycleFacts reads the stored facts every cycle value derives from
+// (fam-rules §5), with two queries: her cycle starts and her first
+// entry's date. A day (readCycle) and a range (days.go) both start here;
+// only a day goes on to readEarlier.
+func readCycleFacts(ctx context.Context, q *db.Queries, id pgtype.UUID, startUnknown bool) (fam.CycleFacts, error) {
 	facts := fam.CycleFacts{StartUnknown: startUnknown}
 
 	rows, err := q.ListCycleStarts(ctx, id)
 	if err != nil {
-		return cycleResponse{}, fmt.Errorf("read the cycle starts: %w", err)
+		return fam.CycleFacts{}, fmt.Errorf("read the cycle starts: %w", err)
 	}
 	facts.Starts = make([]fam.Date, len(rows))
 	for i, row := range rows {
 		if facts.Starts[i], err = db.DateFromPg(row); err != nil {
-			return cycleResponse{}, fmt.Errorf("a cycle start: %w", err)
+			return fam.CycleFacts{}, fmt.Errorf("a cycle start: %w", err)
 		}
 	}
 
@@ -70,19 +86,14 @@ func readCycle(ctx context.Context, q *db.Queries, id pgtype.UUID, startUnknown 
 	case errors.Is(err, pgx.ErrNoRows):
 		// No entries: HasEntries stays false.
 	case err != nil:
-		return cycleResponse{}, fmt.Errorf("read the first entry's date: %w", err)
+		return fam.CycleFacts{}, fmt.Errorf("read the first entry's date: %w", err)
 	default:
 		if facts.FirstEntry, err = db.DateFromPg(first); err != nil {
-			return cycleResponse{}, fmt.Errorf("the first entry's date: %w", err)
+			return fam.CycleFacts{}, fmt.Errorf("the first entry's date: %w", err)
 		}
 		facts.HasEntries = true
 	}
-
-	earlier, err := readEarlier(ctx, q, id, date)
-	if err != nil {
-		return cycleResponse{}, err
-	}
-	return cycleFor(date, facts, earlier)
+	return facts, nil
 }
 
 // readEarlier reads her most recent entry before date, whatever its date,

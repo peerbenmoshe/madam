@@ -838,8 +838,11 @@ only, with the page filling in the calendar and the cycle days.
   `"late"`, and `minutes_off` the minutes between measured and fixed
   ("45 min late"); both are `null` when the reading doesn't count as
   adjusted, because the design shows no flag then.
-- **`disturbed` is sent,** though it is only "the list isn't empty"
-  (`fam-rules.md` §7): the page doesn't hold the definition.
+- **`disturbed` is sent,** though it is only "the entry has a reading and
+  its list isn't empty" (`fam-rules.md` §7): the page doesn't hold the
+  definition. A tag on a day without a temperature is a gap, not a ring
+  (E18), so `disturbed` is false there and the tags still come in
+  `disturbances` for the popup.
 - **Only what the graph and the popup show.** Sensation, amount,
   description, cervix, symptoms and intercourse stay on the day screen,
   which reads `GET /api/days/{date}`.

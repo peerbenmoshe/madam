@@ -61,6 +61,10 @@ const (
 	// A temperature outside 20.00–50.00 °C. Refused, never asked about
 	// (AC-17).
 	codeTemperatureOutOfRange = "temperature_out_of_range"
+	// A range of days that ends before it starts, or is longer than 90
+	// days (docs/fam-rules.md §9.1). About "to".
+	codeRangeReversed = "range_reversed"
+	codeRangeTooLong  = "range_too_long"
 
 	// The account's state refuses it: 409.
 	codeAlreadyOnboarded = "already_onboarded"
