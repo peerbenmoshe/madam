@@ -3109,10 +3109,16 @@ nothing in 3.11 is needed. Moving later is its own PR.
 
 ```
 /                                  the last 14 days, ending today
-/?days=30&to=2026-11-08            a preset
+/?days=30                          a preset, ending today
+/?days=14&to=2026-10-25            a preset, paged back
 /?from=2026-10-01&to=2026-11-08    a custom range
 …&day=2026-11-05                   the popup, open on that day
 ```
+
+*As built (Slice 6, PR 6b):* only what differs from the default is
+written, so `/` saved yesterday still opens on the latest days. A custom
+range always writes both ends. A popup day outside the window is dropped.
+`lib/routes.ts` (`graphPath`, `graphOfAddress`) does both directions.
 
 - **Paging and choosing a preset replace the address,** so Back doesn't
   walk back through every page. **Opening the popup pushes, stepping in it

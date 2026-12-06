@@ -264,9 +264,15 @@ export function dayTitle(date: string, today: string): string {
 // (start unknown), day ?" in the unknown-start cycle (docs/fam-rules.md
 // §5.2's spellings), or null for no line, outside any cycle (§5.3).
 export function cycleLine(cycle: DayCycle): string | null {
-  switch (cycle.day.kind) {
+  return cycleDayLine(cycle.day);
+}
+
+// cycleDayLine is the same line from where the date falls alone, as the
+// graph's range answer gives it for every day.
+export function cycleDayLine(day: CycleDay): string | null {
+  switch (day.kind) {
     case "in_cycle":
-      return `Cycle ${cycle.day.number}, day ${cycle.day.day}`;
+      return `Cycle ${day.number}, day ${day.day}`;
     case "unknown":
       return "Cycle ? (start unknown), day ?";
     case "outside":

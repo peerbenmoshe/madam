@@ -1,6 +1,7 @@
 import { ApiError, apiErrorFrom } from "./apiError.ts";
 import { accessToken } from "./auth.ts";
 import type { Day, DayBody } from "./dayText.ts";
+import type { GraphWindow, Range } from "./graph.ts";
 import type { OnboardingBody } from "./onboardingText.ts";
 
 // Calls to our own API. Every one carries the signed-in user's token; the
@@ -85,4 +86,11 @@ export function saveDay(date: string, body: DayBody): Promise<Day> {
 // answers 204 whether or not there was one: either way, there is none now.
 export function deleteEntry(date: string): Promise<void> {
   return call<void>("DELETE", `/api/days/${date}/entry`);
+}
+
+// Every day from window.from to window.to, both included, at most 90 (GET
+// /api/days?from&to): what the graph and its popup show, worked out by the
+// server. The page asks only for windows graph.ts has checked.
+export function fetchDays(window: GraphWindow): Promise<Range> {
+  return call<Range>("GET", `/api/days?from=${window.from}&to=${window.to}`);
 }

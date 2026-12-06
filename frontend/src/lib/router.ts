@@ -21,11 +21,23 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, currentPath);
 }
 
-// navigate goes to another screen without reloading the page. With
+// useSearch is the query string, "?" included, or "" without one: the
+// graph keeps its window and open popup there (routes.ts).
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, () => window.location.search);
+}
+
+// The whole address the page is on, query string included.
+function currentAddress(): string {
+  return currentPath() + window.location.search;
+}
+
+// navigate goes to another address without reloading the page. With
 // replace, the current entry is overwritten, so Back doesn't return to it:
 // right after logging in, for example.
 export function navigate(path: string, options: { replace?: boolean } = {}) {
-  if (path === currentPath()) {
+  // The whole address: "/" from "/?days=30" is a move.
+  if (path === currentAddress()) {
     return;
   }
   if (options.replace) {

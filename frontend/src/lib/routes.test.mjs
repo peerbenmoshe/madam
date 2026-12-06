@@ -78,3 +78,127 @@ test("isDate says whether text is a real date, and never throws", () => {
     assert.equal(isDate(bad), false, JSON.stringify(bad));
   }
 });
+
+// ---- the graph's address ----
+
+const { graphOfAddress, graphPath } = await import("./routes.ts");
+
+const G_TODAY = "2026-11-08";
+const at = (from, to, custom = false, day = null) => ({
+  window: { from, to },
+  custom,
+  day,
+});
+const DEFAULT = at("2026-10-26", G_TODAY);
+
+test("graphPath writes only what differs from the default", () => {
+  assert.equal(graphPath(DEFAULT, G_TODAY), "/");
+  assert.equal(graphPath(at("2026-10-10", G_TODAY), G_TODAY), "/?days=30");
+  assert.equal(graphPath(at("2026-11-02", G_TODAY), G_TODAY), "/?days=7");
+  // Paged back: the length and the end, even for 14 days.
+  assert.equal(
+    graphPath(at("2026-10-12", "2026-10-25"), G_TODAY),
+    "/?days=14&to=2026-10-25",
+  );
+  // Custom: always both ends, even ending today and 14 days long.
+  assert.equal(
+    graphPath(at("2026-10-26", G_TODAY, true), G_TODAY),
+    "/?from=2026-10-26&to=2026-11-08",
+  );
+  // The popup's day comes last.
+  assert.equal(
+    graphPath(at("2026-10-26", G_TODAY, false, "2026-11-05"), G_TODAY),
+    "/?day=2026-11-05",
+  );
+  assert.equal(
+    graphPath(at("2026-10-01", "2026-10-30", true, "2026-10-05"), G_TODAY),
+    "/?from=2026-10-01&to=2026-10-30&day=2026-10-05",
+  );
+});
+
+test("graphOfAddress reads back what graphPath writes", () => {
+  const addresses = [
+    DEFAULT,
+    at("2026-10-10", G_TODAY),
+    at("2026-08-11", G_TODAY), // 90 days
+    at("2026-10-12", "2026-10-25"),
+    at("2026-10-26", G_TODAY, true),
+    at("2026-08-11", G_TODAY, true), // a custom 90 days
+    at("2026-11-08", G_TODAY, true), // a custom single day
+    at("2026-10-01", "2026-10-30", true, "2026-10-05"),
+    at("2026-10-26", G_TODAY, false, G_TODAY),
+    at("2026-10-26", G_TODAY, false, "2026-10-26"),
+  ];
+  for (const a of addresses) {
+    const path = graphPath(a, G_TODAY);
+    assert.deepEqual(graphOfAddress(path.slice(1), G_TODAY), a, path);
+  }
+});
+
+test("graphOfAddress reads the query string with or without its ?", () => {
+  assert.deepEqual(
+    graphOfAddress("?days=30", G_TODAY),
+    at("2026-10-10", G_TODAY),
+  );
+  assert.deepEqual(
+    graphOfAddress("days=30", G_TODAY),
+    at("2026-10-10", G_TODAY),
+  );
+  assert.deepEqual(graphOfAddress("", G_TODAY), DEFAULT);
+});
+
+test("a window the page can't use is the default window", () => {
+  const unusable = [
+    "?days=31", // not a preset
+    "?days=030",
+    "?days=",
+    "?days=30&to=2026-11-09", // tomorrow
+    "?days=30&to=2026-02-30", // no such date
+    "?days=30&to=08/11/2026",
+    "?days=30&to=2000-01-05", // would start before the floor
+    "?days=30&days=30", // given twice
+    "?days=30&to=2026-10-25&to=2026-10-25",
+    "?to=2026-10-25", // an end without a length
+    "?from=2026-10-01", // a start without an end
+    "?from=2026-10-30&to=2026-10-01", // reversed
+    "?from=2026-08-10&to=2026-11-08", // 91 days
+    "?from=2026-11-01&to=2026-11-09", // ends tomorrow
+    "?from=1999-12-31&to=2000-01-10", // starts before the floor
+    "?from=2026-10-01&to=2026-11-08&days=7", // both kinds at once
+  ];
+  for (const search of unusable) {
+    assert.deepEqual(graphOfAddress(search, G_TODAY), DEFAULT, search);
+  }
+});
+
+test("the edges that are allowed", () => {
+  // Exactly 90 days, custom.
+  assert.deepEqual(
+    graphOfAddress("?from=2026-08-11&to=2026-11-08", G_TODAY),
+    at("2026-08-11", G_TODAY, true),
+  );
+  // A preset starting on the floor itself.
+  assert.deepEqual(
+    graphOfAddress("?days=7&to=2000-01-07", G_TODAY),
+    at("2000-01-01", "2000-01-07"),
+  );
+  // Parameters the graph doesn't know are left alone.
+  assert.deepEqual(
+    graphOfAddress("?utm=x&days=30", G_TODAY),
+    at("2026-10-10", G_TODAY),
+  );
+});
+
+test("the popup's day must be a usable date inside the window", () => {
+  const read = (search) => graphOfAddress(search, G_TODAY).day;
+  assert.equal(read("?day=2026-11-05"), "2026-11-05");
+  assert.equal(read("?day=2026-10-26"), "2026-10-26"); // the window's first
+  assert.equal(read("?day=2026-10-25"), null); // just before it
+  assert.equal(read("?day=2026-11-09"), null); // tomorrow
+  assert.equal(read("?day=2026-02-30"), null);
+  assert.equal(read("?day=2026-11-05&day=2026-11-06"), null);
+  assert.equal(read("?days=14&to=2026-10-25&day=2026-10-20"), "2026-10-20");
+  // A window that falls back takes the day with it only if it fits.
+  assert.equal(read("?days=31&day=2026-11-01"), "2026-11-01");
+  assert.equal(read("?days=31&day=2026-10-01"), null);
+});
