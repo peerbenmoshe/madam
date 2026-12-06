@@ -33,8 +33,8 @@ the document is wrong, change it *first*, in the same PR, with the tests.
 Go 1.27 with chi · Supabase PostgreSQL 17 (Frankfurt) · sqlc + pgx · goose
 migrations · Supabase Auth (ES256 tokens, verified with `golang-jwt`; the
 browser uses `@supabase/auth-js`) · React 19 + TypeScript 6 + Tailwind 4 +
-Vite 8 on Node 26 (Recharts 3.10.1, confirmed by the graph spike, is
-installed in Slice 6), embedded in the
+Vite 8 on Node 26 + Recharts 3.10.1 (with `react-is` 19.3.1, as the graph
+spike measured), embedded in the
 binary with `go:embed` · Google Cloud Run (`europe-west1`, Belgium) · GitHub
 Actions.
 
