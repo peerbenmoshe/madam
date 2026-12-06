@@ -248,7 +248,10 @@ Cycle 4, day 8. Nothing logged yet today.
 - **Density,** by column width: from 17px every label and every letter
   shows and dots are 5.5px. Narrower, labels thin to every k-th day counting
   back from the last, letters disappear, and dots are 4px (from 9px) or
-  2.6px.
+  2.6px. Day 1's circle always shows; once labels thin, it counts as a
+  label, so a cycle-day label closer than 19px to it is hidden (Pe'er,
+  6 December 2026: at 90 days the circle covered its neighbours, measured
+  in Slice 6's rows spike).
 - **Legend,** behind ⓘ: every mark above with a drawn sample, then the
   "Show raw readings" switch. The ghost sample shows only while ghosts do.
 

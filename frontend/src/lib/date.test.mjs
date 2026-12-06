@@ -12,7 +12,9 @@ import { test } from "node:test";
 
 const {
   EARLIEST_DATE,
+  addDays,
   dateRangeProblem,
+  daysBetween,
   formatDate,
   formatDateLong,
   todayISO,
@@ -145,4 +147,38 @@ test("todayISO without an argument is a real date", () => {
 
 test("the floor is 1 January 2000, as on the server", () => {
   assert.equal(EARLIEST_DATE, "2000-01-01");
+});
+
+test("addDays steps across months, years and leap days", () => {
+  assert.equal(addDays("2026-11-08", 1), "2026-11-09");
+  assert.equal(addDays("2026-11-08", 0), "2026-11-08");
+  assert.equal(addDays("2026-11-08", -13), "2026-10-26"); // the default window
+  assert.equal(addDays("2026-10-31", 1), "2026-11-01");
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDays("2027-01-01", -1), "2026-12-31");
+  assert.equal(addDays("2024-02-28", 1), "2024-02-29");
+  assert.equal(addDays("2025-02-28", 1), "2025-03-01");
+  assert.equal(addDays("2024-03-01", -1), "2024-02-29");
+  assert.equal(addDays("2026-08-11", 89), "2026-11-08"); // 90 days
+  // Israel's clocks go back on 25/10/2026; a calendar day doesn't care.
+  assert.equal(addDays("2026-10-24", 2), "2026-10-26");
+  assert.equal(addDays("0099-12-31", 1), "0100-01-01");
+});
+
+test("daysBetween counts whole days, signed", () => {
+  assert.equal(daysBetween("2026-11-01", "2026-11-08"), 7);
+  assert.equal(daysBetween("2026-11-08", "2026-11-01"), -7);
+  assert.equal(daysBetween("2026-11-08", "2026-11-08"), 0);
+  assert.equal(daysBetween("2024-02-01", "2024-03-01"), 29); // leap year
+  assert.equal(daysBetween("2025-02-01", "2025-03-01"), 28);
+  assert.equal(daysBetween("2026-08-11", "2026-11-08"), 89);
+  assert.equal(daysBetween("2025-12-31", "2026-01-01"), 1);
+  for (const n of [-400, -1, 0, 1, 59, 366]) {
+    assert.equal(daysBetween("2026-11-08", addDays("2026-11-08", n)), n);
+  }
+});
+
+test("addDays and daysBetween throw on a date that isn't one", () => {
+  assert.throws(() => addDays("2026-02-30", 1), RangeError);
+  assert.throws(() => daysBetween("2026-11-08", "08/11/2026"), RangeError);
 });

@@ -105,6 +105,28 @@ export function dateRangeProblem(
   return `Pick ${formatDate(min as string)} or a later date.`;
 }
 
+// The day number of iso: whole days since 1970-01-01, through UTC midnight
+// only, so no time zone can move it.
+function dayNumber(iso: string): number {
+  const { year, month, day } = parse(iso);
+  const utc = new Date(0);
+  utc.setUTCFullYear(year, month - 1, day);
+  return Math.round(utc.getTime() / 86_400_000);
+}
+
+// addDays("2026-11-08", 1) is "2026-11-09"; days may be negative.
+export function addDays(iso: string, days: number): string {
+  const utc = new Date((dayNumber(iso) + days) * 86_400_000);
+  const year = String(utc.getUTCFullYear()).padStart(4, "0");
+  return `${year}-${two(utc.getUTCMonth() + 1)}-${two(utc.getUTCDate())}`;
+}
+
+// daysBetween("2026-11-01", "2026-11-08") is 7: how many days from the
+// first date to the second, negative when the second is earlier.
+export function daysBetween(from: string, to: string): number {
+  return dayNumber(to) - dayNumber(from);
+}
+
 // The earliest date the app accepts (docs/fam-rules.md §9.1): a floor for a
 // mangled year, such as 0002 while a year is being typed. The server holds
 // the same date (fam.EarliestDate).

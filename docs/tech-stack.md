@@ -3172,7 +3172,11 @@ days; no sideways scroll; no CSP violation.
 secretion letter shows, and dots have radius 5.5. Narrower, labels show on
 every `ceil(19/cw)`th day counting back from the last, letters go, and
 dots are 4 (from 9px) or 2.6. Ghosts are 0.62 of a dot. Day 1's circle
-always shows.
+always shows. *Added 6 December 2026 (Pe'er):* once labels thin, the circle
+counts as a label, so a cycle-day label closer than 19px to it is hidden.
+The rows spike measured the mock's rule letting the circle cover 2 labels at
+390px and 5 at 360px over 90 days. All of this is `lib/graph.ts`
+(`density`, `dateLabels`, `cycleMarks`), with tests.
 
 **No animation of the chart** (`isAnimationActive={false}`).
 `design-brief.md` §8 lets motion answer a person's action only, and a line
