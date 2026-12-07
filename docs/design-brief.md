@@ -82,12 +82,12 @@ Contrast was computed with the WCAG formula on 8 November 2026. Text needs
 | `surface` | `#FFFFFF` | App background | n/a |
 | `sheet` | `#FFF8FB` | The chart-paper band, the temperature card | n/a |
 | `ink` | `#2B1726` | Text, outlines, the cycle-start line | 16.8:1 on `surface`, 6.3:1 on `accent` |
-| `muted` | `#6E5866` | Secondary text, axis labels | 6.5:1 on `surface`, 5.6:1 on `blush` |
+| `muted` | `#6E5866` | Secondary text, axis labels; at 35%, the "sticky" mark | 6.5:1 on `surface`, 5.6:1 on `blush`; `ink` on the sticky mark 9.5:1 |
 | `berry` | `#A0185A` | The temperature line, dot outlines, links, the "late" flag | 7.6:1 on `surface`, 7.2:1 on `sheet` |
 | `accent` | `#FF69B4` | HotPink: fills only, with `ink` on top | 2.65:1 on `surface`, so never text or a thin line |
 | `blush` | `#FFEAF3` | Today's column, control tracks, highlighted questions | n/a |
 | `grid` | `#F7DCE8` | Chart paper, fine lines (every 0.05 °C) | decorative |
-| `grid-strong` | `#EBB6CE` | Chart paper, every 0.10 °C; the "sticky" mark | decorative; `ink` on it 9.7:1 |
+| `grid-strong` | `#EBB6CE` | Chart paper, every 0.10 °C | decorative; `ink` on it 9.7:1 |
 | `rule` | `#EAD7E0` | Hairlines between groups, unselected borders | decorative |
 | `danger` | `#B3261E` | Destructive actions and error text only | 6.5:1 on `surface` |
 
@@ -236,7 +236,11 @@ Cycle 4, day 8. Nothing logged yet today.
     an unknown-start cycle and blank outside any cycle.
   - **Bleeding:** a `berry` square for bleeding, a small dot for spotting.
   - **Secretion:** a cell in `accent` (clear, stretchy, "C"), `accent` at 42%
-    (milky, "M") or `grid-strong` (sticky, "S").
+    (milky, "M") or `muted` at 35% (sticky, "S"): pink for the two
+    fertile kinds, grey for the least. *Changed 7 December 2026 (Pe'er,
+    after the first user's look at `/design`):* sticky was `grid-strong`,
+    a pale pink too close to milky; painted over the paper the two were
+    25.7 apart in RGB, and are now 55.7.
 - **Marks:**
   - a reading is a `accent` dot with a 1.75px `berry` outline;
   - a disturbed reading is a ring, the line skips it, and its neighbours

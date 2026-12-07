@@ -335,6 +335,23 @@ try {
   const used = await js(COLOURS);
   console.log(`      colours: ${JSON.stringify(used)}`);
   check("every colour in the chart and the legend is a design token", Object.values(used).every((v) => !v.startsWith("NOT A TOKEN")), JSON.stringify(used));
+  // Milky and sticky, as painted over the paper: at least 40 apart in RGB
+  // (Pe'er, 7 December 2026: they were 25.7 apart and looked the same).
+  // The legend's samples must look like the chart's marks.
+  const painted = await js(`(() => {
+    const rgb = (c) => c.match(/\\d+/g).slice(0, 3).map(Number);
+    const p = document.createElement("p"); p.style.color = "var(--color-sheet)"; document.body.append(p);
+    const sheet = rgb(getComputedStyle(p).color); p.remove();
+    const look = (e) => { const a = Number(e.getAttribute("fill-opacity") ?? 1);
+      return rgb(getComputedStyle(e).fill).map((c, i) => Math.round(a * c + (1 - a) * sheet[i])); };
+    const chart = (date) => look((${SECTION}).querySelector('svg.recharts-surface [data-row="secretion"][data-date="' + date + '"]'));
+    const sample = (letter) => look([...(${LEGEND}).querySelectorAll("svg")].find((v) => v.textContent === letter).querySelector("rect"));
+    return { milky: chart("2026-10-26"), sticky: chart("2026-10-30"), legendMilky: sample("M"), legendSticky: sample("S") };
+  })()`);
+  const apart = Math.hypot(...painted.milky.map((c, i) => c - painted.sticky[i]));
+  check("milky and sticky are clearly different colours", apart >= 40, `${apart.toFixed(1)} apart: ${JSON.stringify(painted)}`);
+  check("…and the legend's samples match the chart's", JSON.stringify(painted.legendMilky) === JSON.stringify(painted.milky)
+    && JSON.stringify(painted.legendSticky) === JSON.stringify(painted.sticky), JSON.stringify(painted));
   await shotInView("p-legend", LEGEND);
 } catch (error) {
   failed++;

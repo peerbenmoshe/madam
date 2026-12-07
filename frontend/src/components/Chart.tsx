@@ -76,6 +76,14 @@ const Y_AXIS = 60;
 const RIGHT = 4;
 export const CHART_HEIGHT = TOP + PLOT_HEIGHT + ROWS;
 
+// The secretion row's cells, also the legend's samples: pink for the two
+// fertile kinds, grey for sticky (docs/design-brief.md §6.1).
+export const SECRETION_LOOK = {
+  clear_stretchy: { className: "fill-accent", opacity: 1 },
+  milky: { className: "fill-accent", opacity: 0.42 },
+  sticky: { className: "fill-muted", opacity: 0.35 },
+} as const;
+
 const LINE = "var(--color-berry)";
 const MUTED = "var(--color-muted)";
 
@@ -459,10 +467,8 @@ function Paper({
           width={w}
           height={14}
           rx={Math.min(3, w / 2)}
-          className={
-            secretion === "sticky" ? "fill-grid-strong" : "fill-accent"
-          }
-          fillOpacity={secretion === "milky" ? 0.42 : 1}
+          className={SECRETION_LOOK[secretion].className}
+          fillOpacity={SECRETION_LOOK[secretion].opacity}
         />,
       );
       if (look.letters) {
