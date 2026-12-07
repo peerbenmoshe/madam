@@ -82,6 +82,9 @@ async function goto(path) {
   await waitFor(settled, `page ${path}`);
 }
 const q = JSON.stringify;
+// The home screen is the graph: its presets are its surest sign.
+const HOME_GRAPH = `Boolean(document.querySelector('[role="radiogroup"][aria-label="Range in days"]'))`;
+const onHome = () => js(HOME_GRAPH);
 async function click(text) {
   await js(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${q(text)});
     if (!b) throw new Error("no button " + ${q(text)}); b.click(); })()`);
@@ -129,19 +132,36 @@ let meReply = { status: 200, body: NOT_ONBOARDED };
 let onboardingReply = { status: 200, body: ONBOARDED };
 const sent = []; // every POST /api/onboarding the page made
 
+// GET /api/days?from&to, the home screen's graph: every date in the
+// range, as dayInRange draws it.
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function rangeReply(url, dayInRange) {
+  const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(dayInRange(d));
+  return { status: 200, body: { from, to, unit: "celsius", first_entry: null, days } };
+}
+// After onboarding: nothing logged yet, in an unknown cycle.
+const UNKNOWN = { kind: "unknown" };
+const emptyDay = (date) => ({ date, fixed_time: "07:00", entry: null, cycle: { day: UNKNOWN, is_start: false, start_number: 1, suggest_if_bleeding: false } });
+
 ws.addEventListener("message", (m) => {
   const msg = JSON.parse(m.data);
   if (msg.method !== "Fetch.requestPaused") return;
   const { requestId, request } = msg.params;
-  const isOnboarding = new URL(request.url).pathname === "/api/onboarding";
+  const url = new URL(request.url);
+  const isOnboarding = url.pathname === "/api/onboarding";
   if (isOnboarding) sent.push({ method: request.method, headers: request.headers, body: request.postData });
-  const reply = isOnboarding ? onboardingReply : meReply;
+  const reply = isOnboarding ? onboardingReply
+    : url.pathname === "/api/days" ? rangeReply(url, (date) => ({ date, fixed_time: "07:00", cycle: UNKNOWN, is_start: false, entry: null }))
+    : url.pathname.startsWith("/api/days/") ? { status: 200, body: emptyDay(url.pathname.split("/")[3]) }
+    : meReply;
   if (reply === "offline") return void S("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" });
   setTimeout(() => void S("Fetch.fulfillRequest", { requestId, responseCode: reply.status,
     responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Cache-Control", value: "no-store" }],
     body: Buffer.from(JSON.stringify(reply.body)).toString("base64") }), reply.delay ?? 0);
 });
-await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/onboarding" }] });
+await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/onboarding" }, { urlPattern: "*/api/days*" }] });
 
 const fakeSession = { access_token: "eyJhbGciOiJFUzI1NiIsImtpZCI6IngifQ.eyJzdWIiOiJ4In0.AAAA", refresh_token: "made-up", token_type: "bearer",
   expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -201,16 +221,16 @@ try {
   onboardingReply = { status: 200, body: ONBOARDED, delay: 900 };
   await click("Start charting");
   check("while the answer is on its way the button is off", (await submitDisabled()) === true);
-  await waitFor(`document.querySelector("h1")?.textContent === "You're logged in"`, "the signed-in page");
+  await waitFor(HOME_GRAPH, "the graph");
   check("a known start: exactly one request", sent.length === 1, `${sent.length} requests`);
   check("…a POST of JSON, with her token", lastSent().method === "POST" && /^application\/json/.test(lastSent().headers["Content-Type"] ?? "") && /^Bearer /.test(lastSent().headers["Authorization"] ?? ""), q(lastSent().headers));
   check("…holding exactly the three fields the server reads", same(lastBody(), { cycle_start_unknown: false, cycle_start_date: today, measurement_time: "07:05" }), lastSent().body);
-  check("after onboarding: the signed-in page, at /", (await h1()) === "You're logged in" && (await path()) === "/" && (await has("Your account is ready.")), await bodyText());
+  check("after onboarding: the graph, at /", (await onHome()) && (await path()) === "/", await bodyText());
   await shot("p-onboarding-done");
 
   meReply = { status: 200, body: ONBOARDED };
   await goto("/");
-  check("once onboarded, a reload never shows onboarding again", (await h1()) === "You're logged in", await h1());
+  check("once onboarded, a reload never shows onboarding again", await waitFor(HOME_GRAPH, "the graph"), await h1());
 
   // ---- "I don't know" ----
   meReply = { status: 200, body: NOT_ONBOARDED };
@@ -223,7 +243,7 @@ try {
   await pick("time", "06:30");
   await shot("p-onboarding-unknown");
   await click("Start charting");
-  await waitFor(`document.querySelector("h1")?.textContent === "You're logged in"`, "the signed-in page");
+  await waitFor(HOME_GRAPH, "the graph");
   check("\"I don't know\": no date is sent at all, not even the one picked before", same(lastBody(), { cycle_start_unknown: true, measurement_time: "06:30" }), lastSent().body);
 
   // ---- what the server can answer ----
@@ -256,14 +276,14 @@ try {
   onboardingReply = { status: 409, body: apiError("already_onboarded") };
   meReply = { status: 200, body: ONBOARDED };
   await click("Start charting");
-  check("already onboarded: straight on to the signed-in page, with no error", await waitFor(`document.querySelector("h1")?.textContent === "You're logged in"`, "the signed-in page") && !(await has("Something went wrong")), await bodyText());
+  check("already onboarded: straight on to the graph, with no error", await waitFor(HOME_GRAPH, "the graph") && !(await has("Something went wrong")), await bodyText());
 
   // ---- when her account can't be read at all ----
   meReply = { status: 500, body: apiError("internal") };
   await goto("/");
   check("the account can't be read: said so, with a way to try again and a way out",
     (await h1()) === "You're logged in" && (await has("Something went wrong. Try again.")) && (await js(`["Try again", "Log out"].every((t) => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === t))`)), await bodyText());
-  check("…and never \"Your account is ready\"", !(await has("Your account is ready.")));
+  check("…and never the graph", !(await onHome()));
   await shot("p-account-unread");
   meReply = { status: 200, body: NOT_ONBOARDED };
   await click("Try again");
@@ -289,7 +309,7 @@ try {
   check("…and the 14th itself is accepted", (await boxText("date")).includes("14/11/2026") && !(await has("Pick a date")), await boxText("date"));
   await pick("time", "07:00");
   await click("Start charting");
-  await waitFor(`document.querySelector("h1")?.textContent === "You're logged in"`, "the signed-in page");
+  await waitFor(HOME_GRAPH, "the graph");
   check("…and sent as the 14th", same(lastBody(), { cycle_start_unknown: false, cycle_start_date: "2026-11-14", measurement_time: "07:00" }), lastSent().body);
 
   // ---- the way out ----

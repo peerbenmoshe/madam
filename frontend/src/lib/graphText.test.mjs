@@ -80,6 +80,12 @@ test("the home line: cycle, then today", () => {
   );
 });
 
+test("the home screen's other words", () => {
+  assert.equal(t.LOG_OUT, "Log out");
+  assert.equal(t.LOADING, "Loading…");
+  assert.equal(t.RETRY, "Try again");
+});
+
 test("the sticky button says add or edit", () => {
   assert.equal(t.todayButton(today(null)), "Add today's entry");
   assert.equal(
@@ -113,6 +119,11 @@ test("the legend uses her own measurement time", () => {
   assert.equal(
     t.legendReading("06:30"),
     "Reading, adjusted to 06:30 when taken early or late",
+  );
+  // Before her time has been read.
+  assert.equal(
+    t.legendReading(null),
+    "Reading, adjusted to your usual time when taken early or late",
   );
   assert.equal(t.LEGEND_RING, "Disturbed reading. The line skips it");
   assert.equal(t.SHOW_RAW, "Show raw readings");

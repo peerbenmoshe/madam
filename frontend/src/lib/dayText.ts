@@ -117,8 +117,6 @@ export const TITLE_TODAY = "Today's entry";
 // Under the title on a day that has no entry.
 export const NO_ENTRY_YET = "No entry yet.";
 export const BACK = "Back";
-// On the placeholder page, until the graph exists (Slice 6).
-export const OPEN_TODAY = "Today's entry";
 
 export const DATE_LABEL = "Date";
 export const TEMPERATURE_LABEL = "Temperature";

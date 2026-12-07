@@ -86,6 +86,9 @@ async function goto(path) {
   await settle(`page ${path}`);
 }
 const q = JSON.stringify;
+// The home screen is the graph: its presets are its surest sign.
+const HOME_GRAPH = `Boolean(document.querySelector('[role="radiogroup"][aria-label="Range in days"]'))`;
+const onHome = () => js(HOME_GRAPH);
 // A tap on a button moves the focus to it, and a script's click() doesn't:
 // so this focuses it first, or a check that the page moved the focus
 // somewhere would pass because the focus never left.
@@ -95,6 +98,12 @@ async function click(text) {
   await sleep(150);
 }
 const hasButton = (text) => js(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === ${q(text)})`);
+// The graph's sticky button: "Add today's entry", or "Edit today's
+// entry" once today has one. Either opens today.
+async function openToday() {
+  await waitFor(HOME_GRAPH, "the graph");
+  await click((await hasButton("Edit today's entry")) ? "Edit today's entry" : "Add today's entry");
+}
 // Taps an answer: an option button or a chip is a label over an input.
 async function choose(text) {
   await js(`(() => { const l = [...document.querySelectorAll("fieldset label")].find((l) => l.textContent.trim() === ${q(text)});
@@ -170,6 +179,23 @@ const cycleOf = (date) => cycles[date] ?? QUIET;
 const FIXED = "07:00";
 const dayOf = (date) => ({ date, fixed_time: FIXED, entry: entries[date] ?? NO_ENTRY, cycle: cycleOf(date) });
 
+// GET /api/days?from&to, the home screen's graph: every date in the
+// range, as dayInRange draws it.
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function rangeReply(url, dayInRange) {
+  const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(dayInRange(d));
+  return { status: 200, body: { from, to, unit: "celsius", first_entry: null, days } };
+}
+// Here, the entries this script has saved, each a plain reading.
+const inRange = (date) => {
+  const e = entries[date] ?? null, h = e?.temperature?.hundredths;
+  return { date, fixed_time: FIXED, cycle: cycleOf(date).day, is_start: cycleOf(date).is_start,
+    entry: e && { reading: h ? { raw: h, value: h, measured_at: e.measured_at, adjusted: false, timing: null, minutes_off: null } : null,
+      disturbed: e.disturbances.length > 0, disturbances: e.disturbances, bleeding: e.bleeding, secretion_category: e.secretion_category, notes: e.notes } };
+};
+
 ws.addEventListener("message", (m) => {
   const msg = JSON.parse(m.data);
   if (msg.method !== "Fetch.requestPaused") return;
@@ -178,6 +204,8 @@ ws.addEventListener("message", (m) => {
   let reply;
   if (url.pathname === "/api/me") {
     reply = meReply;
+  } else if (url.pathname === "/api/days") {
+    reply = rangeReply(url, inRange);
   } else {
     const date = url.pathname.split("/")[3];
     const body = request.postData ? JSON.parse(request.postData) : undefined;
@@ -203,7 +231,7 @@ ws.addEventListener("message", (m) => {
     responseHeaders: [...(noBody ? [] : [{ name: "Content-Type", value: "application/json" }]), { name: "Cache-Control", value: "no-store" }],
     body: noBody ? "" : Buffer.from(JSON.stringify(reply.body)).toString("base64") }), reply.delay ?? 0);
 });
-await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/days/*" }] });
+await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/days*" }] });
 
 const fakeSession = { access_token: "eyJhbGciOiJFUzI1NiIsImtpZCI6IngifQ.eyJzdWIiOiJ4In0.AAAA", refresh_token: "made-up", token_type: "bearer",
   expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -279,11 +307,13 @@ try {
   await js(`localStorage.setItem("madam.auth", ${q(JSON.stringify(fakeSession))})`);
   const today = await deviceDay(0), yesterday = await deviceDay(-1), tomorrow = await deviceDay(1);
 
-  // ---- from the placeholder page to today's entry ----
+  // ---- from the graph to today's entry ----
   await goto("/");
-  check("the placeholder page offers today's entry", (await h1()) === "You're logged in" && (await hasButton("Today's entry")), await bodyText());
+  await waitFor(HOME_GRAPH, "the graph");
+  const todayButton = (await hasButton("Edit today's entry")) ? "Edit today's entry" : "Add today's entry";
+  check("the graph offers today's entry", (await onHome()) && (await hasButton(todayButton)), await bodyText());
   await shot("p-home-today");
-  await click("Today's entry");
+  await click(todayButton);
   await settle("today's entry");
   check("…which opens today's own address", (await path()) === `/day/${today}`, await path());
   check("…titled Today's entry", (await h1()) === "Today's entry", await h1());
@@ -368,7 +398,9 @@ try {
   await screen("p-day-saved");
   await js(`history.back()`);
   await sleep(400);
-  check("the browser's Back doesn't return to the saved day", (await path()) === "/", await path());
+  // Opened from the graph, the save went back to it: Back now leaves the
+  // graph for the page before it, and never returns to the saved day.
+  check("the browser's Back doesn't return to the saved day", (await path()) === "/design", await path());
 
   // ---- AC-13: no temperature is asked about ----
   await goto(`/day/${yesterday}`);
@@ -648,12 +680,12 @@ try {
   await settle("today again");
   check("the date box itself isn't rebuilt when the day changes", dateInputStayed && (await js(`document.querySelector('input[type="date"]').dataset.mark`)) === "kept");
   await click("Back");
-  check("Back goes to the home page", (await path()) === "/" && (await h1()) === "You're logged in", `${await path()} ${await h1()}`);
+  check("Back returns to the graph", (await waitFor(HOME_GRAPH, "the graph")) && (await path()) === "/", `${await path()} ${await h1()}`);
 
   // ---- addresses that aren't a day she can open ----
   for (const [what, address] of [["tomorrow", `/day/${tomorrow}`], ["30 February", "/day/2026-02-30"], ["before 2000", "/day/1999-12-31"], ["not a date", "/day/today"], ["below a day", `/day/${today}/edit`]]) {
     await goto(address);
-    check(`/day/… for ${what} goes to the home page`, (await path()) === "/" && (await h1()) === "You're logged in", `${await path()} ${await h1()}`);
+    check(`/day/… for ${what} goes to the graph`, (await waitFor(HOME_GRAPH, "the graph")) && (await path()) === "/", `${await path()} ${await h1()}`);
   }
 
   // ---- what else the server can answer ----
@@ -715,7 +747,7 @@ try {
     globalThis.__madamExtra = 0;
     globalThis.Date = class extends Real { constructor(...a) { if (a.length === 0) super(Real.now() + shift + globalThis.__madamExtra); else super(...a); } static now() { return Real.now() + shift + globalThis.__madamExtra; } }; })()` });
   await goto("/");
-  await click("Today's entry");
+  await openToday();
   await settle("today's entry at 23:59");
   check("at 23:59 on the 14th, today's entry is the 14th", (await path()) === "/day/2026-11-14" && (await h1()) === "Today's entry", `${await path()} ${await h1()}`);
   await type("Temperature", "36.55");

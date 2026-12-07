@@ -89,6 +89,9 @@ async function goto(path) {
   await waitFor(settled, `page ${path}`);
 }
 const q = JSON.stringify;
+// The home screen is the graph: its presets are its surest sign.
+const HOME_GRAPH = `Boolean(document.querySelector('[role="radiogroup"][aria-label="Range in days"]'))`;
+const onHome = () => js(HOME_GRAPH);
 async function type(label, text) {
   await js(`(() => { const l = [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === ${q(label)});
     if (!l) throw new Error("no field labelled " + ${q(label)}); const i = document.getElementById(l.htmlFor); i.focus(); i.select(); })()`);
@@ -141,12 +144,12 @@ try {
   await type("Email", EMAIL);
   await type("Password", PASSWORD);
   await click("Log in");
-  await waitFor(`["Set up your chart", "You're logged in"].includes(document.querySelector("h1")?.textContent)`, "a signed-in screen");
+  await waitFor(`["Set up your chart", "You're logged in"].includes(document.querySelector("h1")?.textContent) || ${HOME_GRAPH}`, "a signed-in screen");
   const landed = await h1();
   if (landed === "Log in") {
     throw new Error("the test account could not log in: check MADAM_CHECK_EMAIL and MADAM_CHECK_PASSWORD, and that the server uses madam-dev");
   }
-  if (landed === "You're logged in") {
+  if (landed === "You're logged in" || (await onHome())) {
     throw new Error("the test account is already onboarded or its account couldn't be read. Run this through `make browser-check`, which deletes its local rows first, against `make docker-run` with DB=local");
   }
   check("a new account's first screen is onboarding", landed === "Set up your chart", landed);
@@ -159,7 +162,7 @@ try {
   await pick("date", today);
   await pick("time", "07:05");
   await click("Start charting");
-  check("the real server accepted it: the signed-in page", await waitFor(`document.querySelector("h1")?.textContent === "You're logged in"`, "the signed-in page") && (await has("Your account is ready.")), await bodyText());
+  check("the real server accepted it: the graph", await waitFor(HOME_GRAPH, "the graph"), await bodyText());
   await shot("r-onboarding-done");
 
   const after = await api("GET", "/api/me");
@@ -177,7 +180,7 @@ try {
 
   // ---- and it lasts ----
   await goto("/");
-  check("after a reload: still past onboarding", (await h1()) === "You're logged in" && (await has("Your account is ready.")), await bodyText());
+  check("after a reload: still past onboarding", await waitFor(HOME_GRAPH, "the graph"), await bodyText());
   await click("Log out");
   check("Log out returns to Log in", await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after log out"), await h1());
 } catch (error) {

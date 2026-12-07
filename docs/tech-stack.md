@@ -3193,6 +3193,28 @@ Two things it found:
   to 39.0 °C, 29 labels in 236px. The axis rule stays; the labels thin
   (below).
 
+*As built (Slice 6, PR 8):* the home screen, `pages/HomePage.tsx`, checked
+by `graph.mjs` (staged) and `graph-real.mjs` (the real server). Two more
+things the checks found:
+- **With no reading at all, nothing was drawn**: not the paper, not the
+  axis, not the rows. A new account's first screen. Recharts 3.10.1 uses a
+  domain given as numbers without looking at the data only when the axis
+  has `allowDataOverflow` (`util/isDomainSpecifiedByUser.js`); otherwise
+  it merges it with the data's own domain, which no reading leaves
+  undefined, and the axis gets no scale. The Y axis now has it. With
+  readings it changes nothing, because `axisFor` already holds every value.
+- **At 360px the page was 366px wide**, the presets and ⓘ side by side.
+  A phone widens its page to fit what overflows, and `innerWidth` with it,
+  so a check that the page is no wider than `innerWidth` passes. The
+  checks now compare with 360 itself, and ⓘ has its own row
+  (`design-brief.md` §6.1).
+
+A 90-day `GET /api/days` took a median of 4.4–7.4 ms over four runs of
+`graph-real.mjs` (ten reads each, after one to warm up), against `make
+docker-run` and the local database: less than one day's `GET` (7.8–11.9 ms
+in the same runs), which also runs `readEarlier`. Production, through the
+pooler, is still unmeasured.
+
 **Taps and keys.**
 - One transparent rect per day, the column's full height, each with its own
   click handler. Never Recharts' active index (CLAUDE.md, the graph spike).
@@ -3271,7 +3293,7 @@ on.
 
 Between 5 and 7 comes the rows' measurement, and Pe'er's pick. Before 8
 merges, the two first-user checks of `build-order.md` §6, because 8 ships
-the graph.
+the graph. Both were answered on 7 December 2026.
 
 ---
 
