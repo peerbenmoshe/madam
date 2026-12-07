@@ -14,6 +14,7 @@ import {
   SHOW_RAW,
   legendReading,
 } from "../lib/graphText.ts";
+import { SECRETION_LOOK } from "./Chart.tsx";
 import { Switch } from "./Switch.tsx";
 
 // What the graph's marks mean, each with a drawn sample, then the "Show raw
@@ -61,7 +62,10 @@ const dot = (cx: number, cy: number, r: number) => (
     strokeWidth={1.75}
   />
 );
-const cell = (className: string, letter: string, opacity = 1) => (
+const cell = (
+  { className, opacity }: { className: string; opacity: number },
+  letter: string,
+) => (
   <>
     <rect
       x={9}
@@ -224,9 +228,11 @@ export function GraphLegend({ fixedTime, showRaw, onShowRaw }: Props) {
       <Row sample={<circle cx={17} cy={10} r={3} className="fill-berry" />}>
         {LEGEND_SPOTTING}
       </Row>
-      <Row sample={cell("fill-accent", "C")}>{LEGEND_CLEAR}</Row>
-      <Row sample={cell("fill-accent", "M", 0.42)}>{LEGEND_MILKY}</Row>
-      <Row sample={cell("fill-grid-strong", "S")}>{LEGEND_STICKY}</Row>
+      <Row sample={cell(SECRETION_LOOK.clear_stretchy, "C")}>
+        {LEGEND_CLEAR}
+      </Row>
+      <Row sample={cell(SECRETION_LOOK.milky, "M")}>{LEGEND_MILKY}</Row>
+      <Row sample={cell(SECRETION_LOOK.sticky, "S")}>{LEGEND_STICKY}</Row>
       <hr className="border-rule my-0.5" />
       <Switch label={SHOW_RAW} checked={showRaw} onChange={onShowRaw} />
     </div>
