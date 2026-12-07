@@ -7,6 +7,7 @@ const {
   MAX_DAYS,
   PRESETS,
   axisFor,
+  axisLabels,
   canPageEarlier,
   canPageLater,
   customLimits,
@@ -325,4 +326,52 @@ test("raw readings count even while hidden, so the switch never moves the axis (
 test("°F: at least 97.2–98.6 in 0.2 steps (an assumption until Slice 9)", () => {
   assert.deepEqual(axisFor([], "fahrenheit"), { lo: 9720, hi: 9860, step: 20 });
   assert.equal(axisFor(withReadings([[9860]]), "fahrenheit").hi, 9880);
+});
+
+// The chart's plot is 236px tall, and a label needs 16px.
+const range = (lo, hi, step) =>
+  Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step);
+
+test("every tenth has its label while they fit", () => {
+  assert.deepEqual(
+    axisLabels({ lo: 3620, hi: 3700, step: 10 }, 236),
+    range(3620, 3700, 10),
+  );
+  // 14 steps: 16.9px each, still room.
+  assert.equal(axisLabels({ lo: 3620, hi: 3760, step: 10 }, 236).length, 15);
+});
+
+test("a stretched axis labels every 0.2, 0.5 or 1.0, on round values", () => {
+  // 15 steps: 15.7px each, too close.
+  assert.deepEqual(
+    axisLabels({ lo: 3620, hi: 3770, step: 10 }, 236),
+    range(3620, 3760, 20),
+  );
+  // Up to the gallery's 38.90 fever: 28 steps of 8.4px.
+  assert.deepEqual(
+    axisLabels({ lo: 3620, hi: 3900, step: 10 }, 236),
+    range(3620, 3900, 20),
+  );
+  // 41 steps of 5.8px would want every third: never 0.3, so every 0.5.
+  assert.deepEqual(
+    axisLabels({ lo: 3490, hi: 3900, step: 10 }, 236),
+    range(3500, 3900, 50),
+  );
+  // An odd start labels the round values inside it, not the start.
+  assert.deepEqual(
+    axisLabels({ lo: 3610, hi: 3900, step: 10 }, 236),
+    range(3620, 3900, 20),
+  );
+});
+
+test("°F labels count in its own 0.2 steps", () => {
+  assert.deepEqual(
+    axisLabels({ lo: 9720, hi: 9860, step: 20 }, 236),
+    range(9720, 9860, 20),
+  );
+  // 9720–10300: 29 steps of 8.1px, so every 0.4 °F.
+  assert.deepEqual(
+    axisLabels({ lo: 9720, hi: 10300, step: 20 }, 236),
+    range(9720, 10280, 40),
+  );
 });

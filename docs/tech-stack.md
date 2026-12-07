@@ -3163,6 +3163,36 @@ days; no sideways scroll; no CSP violation.
 | An HTML grid below the chart, on the plot's margins | HTML text and buttons | A second coordinate system copying Recharts' band arithmetic, off when the Y axis's width changes |
 | A child of `LineChart` drawing the rows in the same SVG, from Recharts' hooks for the plot area and the axis's scale | One SVG, as the mock; the start line and today's shading cross plot and rows in one piece | Which hooks 3.10.1 exports is *unverified*: read from its type definitions first |
 
+**Picked: C (Pe'er, 6 December 2026).** 3.10.1 exports `usePlotArea`
+(since 3.1), `useXAxisScale` and `useYAxisScale` (since 3.8): on a band
+axis, `x(date, {position: "start"})` is a column's left edge and
+`"middle"` its centre. In the spike a row's mark sat 0.02px from its dot,
+against 0.47px for B. A and B, once fixed, looked the same, but each drew
+the start line and today's shading in two halves. Two things the spike
+found, for any Recharts component: a colour must be a prop
+(`stroke="var(--color-berry)"`), because a class doesn't reach the shape,
+and the Y axis needs `interval={0}`, or it drops a label at the edge.
+
+*As built (Slice 6, PR 7):* `components/Chart.tsx`. Recharts lays out the
+plot and draws the line's runs; three children of `LineChart` draw the
+rest from the hooks: the paper, rows, starts and shading under the line;
+the dots, rings and raw readings over it, in Recharts' own `ZIndexLayer`
+(SVG has no `z-index`, so Recharts renders each layer in its own group,
+in order); and the tap targets on top. `deploy/browser-check/chart.mjs`
+measures it on `/design` at 7, 14, 30 and 90 days, 390 and 360px: every
+dot and row mark within 0.02px of its column's centre, every vertex of the
+line on a dot, start lines and today's shading on the column edges, no
+label overlapping another, and every colour painted one of the tokens.
+Two things it found:
+- **A drawing inside a grid never narrowed.** A grid item is at least as
+  wide as its content's minimum, and that was the last drawing's SVG, so
+  turning a phone back upright would have left the chart too wide. The
+  drawing is now positioned absolutely inside a box of fixed height, so
+  its width never counts, and the check narrows the page under it.
+- **The temperature labels overlapped** once a fever stretched the axis:
+  to 39.0 °C, 29 labels in 236px. The axis rule stays; the labels thin
+  (below).
+
 **Taps and keys.**
 - One transparent rect per day, the column's full height, each with its own
   click handler. Never Recharts' active index (CLAUDE.md, the graph spike).
@@ -3183,6 +3213,14 @@ counts as a label, so a cycle-day label closer than 19px to it is hidden.
 The rows spike measured the mock's rule letting the circle cover 2 labels at
 390px and 5 at 360px over 90 days. All of this is `lib/graph.ts`
 (`density`, `dateLabels`, `cycleMarks`), with tests.
+
+**The temperature labels thin** when the axis grows (`axisLabels`,
+`lib/graph.ts`, tested): a label needs 16px, so while each 0.1 °C step has
+that much room every step is labelled, and otherwise every 0.2, 0.5 or
+1.0 °C, always on round values (0.4 °F and so on in °F's 0.2 steps). The
+paper's lines stay on every step. Not done: clipping the axis at a
+fever, which would keep the normal range large but hide the reading's
+real height.
 
 **No animation of the chart** (`isAnimationActive={false}`).
 `design-brief.md` §8 lets motion answer a person's action only, and a line

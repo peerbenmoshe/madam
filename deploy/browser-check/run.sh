@@ -25,7 +25,7 @@ mkdir -p "$work"
 cp "$here"/*.mjs "$work"/
 
 status=0
-for script in auth-screens.mjs auth-first-use.mjs onboarding.mjs day.mjs; do
+for script in auth-screens.mjs auth-first-use.mjs onboarding.mjs day.mjs chart.mjs; do
 	[ -z "$only" ] || [ "$only" = "$script" ] || continue
 	echo "=== $script"
 	# cmd.exe needs a Windows folder as its working directory. Its exit

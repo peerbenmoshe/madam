@@ -301,3 +301,28 @@ export function axisFor(days: readonly RangeDay[], unit: Range["unit"]): Axis {
   }
   return { lo, hi, step };
 }
+
+// The room each temperature label needs, in pixels, for 11px text.
+export const AXIS_LABEL_SPACING = 16;
+// Labels go on every 1st, 2nd, 5th or 10th step, so they stay on round
+// values: 0.1, 0.2, 0.5 or 1.0 °C.
+const LABEL_STEPS = [1, 2, 5, 10];
+
+// axisLabels is the values that carry a label on a plot `height` pixels
+// tall. The axis grows to fit a fever (axisFor), and then a label on every
+// step would overlap (measured on /design at 38.90 °C). The paper's lines
+// stay on every step; only the labels thin.
+export function axisLabels(axis: Axis, height: number): number[] {
+  const steps = (axis.hi - axis.lo) / axis.step;
+  const room = height / steps;
+  const every =
+    LABEL_STEPS.find((k) => k * room >= AXIS_LABEL_SPACING) ??
+    LABEL_STEPS[LABEL_STEPS.length - 1];
+  const out: number[] = [];
+  for (let v = axis.lo; v <= axis.hi; v += axis.step) {
+    if ((v / axis.step) % every === 0) {
+      out.push(v);
+    }
+  }
+  return out;
+}

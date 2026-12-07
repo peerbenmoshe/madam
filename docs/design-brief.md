@@ -226,7 +226,10 @@ Cycle 4, day 8. Nothing logged yet today.
 **The chart:**
 - **Paper:** horizontal lines every 0.05 °C, heavier every 0.10 °C, which is
   where the Y labels are ("36.5"). A vertical line between days. The range
-  is at least 36.20–37.00 and grows to fit the visible readings.
+  is at least 36.20–37.00 and grows to fit the visible readings. When it
+  grows too far for a label on every 0.10 °C (16px each), the labels
+  thin to every 0.2, 0.5 or 1.0 °C, on round values; the lines don't
+  (Slice 6, PR 7: a fever to 39.0 made them overlap on `/design`).
 - **Rows under the plot**, in the same day columns:
   - **Date:** day of the month.
   - **Day:** cycle day. Day 1 sits in a `accent` circle, and it's "?" inside
@@ -546,6 +549,10 @@ cycle. It can't be undone.").
   three are tried on a throwaway branch at 14 and 90 days, 390 and 360px,
   and Pe'er picks from the screenshots and the measured alignment
   (`tech-stack.md` §8).
+  *Picked by Pe'er (6 December 2026): the third,* one SVG as in the mock.
+  *Built in PR 7* (`components/Chart.tsx`) and measured on `/design`
+  (`deploy/browser-check/chart.mjs`): every row mark within 0.02px of its
+  dot, at 7 to 90 days and 390 and 360px (`tech-stack.md` §8).
 - **The popup layout** is a flex column with a fixed height. The middle has
   `flex: 1; min-height: 0; overflow-y: auto`; without `min-height: 0` it
   grows instead of scrolling. The scroll shadows are four layered
