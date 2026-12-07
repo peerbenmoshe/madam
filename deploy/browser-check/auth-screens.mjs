@@ -310,12 +310,13 @@ try {
   await sleep(300); // the frame's rise
 
   // A disabled switch: shown, and neither its words nor its track flip it.
+  // The Switch section's 4th and 5th switches; the Graph section's legend has one more.
   const switches = () => js(`[...document.querySelectorAll('input[role="switch"]')].map((i) => [i.disabled, i.checked])`);
-  check("the gallery has two disabled switches, one off and one on", JSON.stringify((await switches()).slice(3)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
+  check("the gallery has two disabled switches, one off and one on", JSON.stringify((await switches()).slice(3, 5)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
   await tap("Off, and disabled");
   await tap("On, and disabled");
   await js(`document.querySelectorAll('input[role="switch"]')[3].click()`);
-  check("…and tapping them changes nothing", JSON.stringify((await switches()).slice(3)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
+  check("…and tapping them changes nothing", JSON.stringify((await switches()).slice(3, 5)) === "[[true,false],[true,true]]", JSON.stringify(await switches()));
   await shotOf("p-switch", section("Switch"));
 
   // The temperature box: what she types stays exactly as typed.

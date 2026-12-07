@@ -2,9 +2,11 @@ import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { AppBar, NavLink } from "../components/AppBar.tsx";
 import { Button, DangerButton, LinkButton } from "../components/Button.tsx";
+import { Chart } from "../components/Chart.tsx";
 import { Chips, OptionButtons } from "../components/Choices.tsx";
 import { DateBox } from "../components/DateBox.tsx";
 import { Disclosure } from "../components/Disclosure.tsx";
+import { GraphLegend } from "../components/GraphLegend.tsx";
 import { Question } from "../components/Question.tsx";
 import { SegmentedControl } from "../components/SegmentedControl.tsx";
 import { Switch } from "../components/Switch.tsx";
@@ -14,9 +16,15 @@ import { TextField } from "../components/TextField.tsx";
 import { TimeBox } from "../components/TimeBox.tsx";
 import { Toast } from "../components/Toast.tsx";
 import { newPasswordProblem } from "../lib/authText.ts";
-import { formatDate, formatDateLong } from "../lib/date.ts";
+import {
+  addDays,
+  daysBetween,
+  formatDate,
+  formatDateLong,
+} from "../lib/date.ts";
 import { cycleStartMessage } from "../lib/dayText.ts";
 import type { Day } from "../lib/dayText.ts";
+import type { Range as DaysRange, RangeDay } from "../lib/graph.ts";
 
 // /design: every shared component of docs/design-brief.md §5 in one place,
 // with made-up values, so the design can be checked on a real phone before
@@ -161,6 +169,9 @@ export default function DesignPage() {
   const [more, setMore] = useState(false);
   const [deleteTaps, setDeleteTaps] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [graphDays, setGraphDays] = useState<GraphDays>("14");
+  const [graphRaw, setGraphRaw] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
   // The same function at every draw, so the toast's timer isn't restarted
   // by a redraw.
   const hideToast = useCallback(() => setToast(null), []);
@@ -522,6 +533,137 @@ export default function DesignPage() {
           <Button onClick={() => setAsking(true)}>Save entry</Button>
         )}
       </Section>
+
+      <Section title="Graph">
+        <SegmentedControl
+          label="Days shown"
+          options={GRAPH_DAYS}
+          value={graphDays}
+          onChange={setGraphDays}
+        />
+        {/* Full width on a phone: the chart paper runs to the edges. */}
+        <div className="bg-sheet -mx-4 py-2">
+          <Chart
+            range={graphWindow(Number(graphDays))}
+            today={GRAPH_TODAY}
+            showRaw={graphRaw}
+            selected={opened}
+            onOpen={setOpened}
+          />
+        </div>
+        <p className="text-muted text-sm">
+          {opened === null
+            ? "Tap a day, or Tab to the chart and use the arrow keys."
+            : `Opened ${formatDateLong(opened)}.`}
+        </p>
+        <GraphLegend
+          fixedTime="07:00"
+          showRaw={graphRaw}
+          onShowRaw={setGraphRaw}
+        />
+      </Section>
     </main>
   );
+}
+
+// ---- the graph's made-up days ----
+
+const GRAPH_DAYS = [
+  { value: "7", label: "7" },
+  { value: "14", label: "14" },
+  { value: "30", label: "30" },
+  { value: "90", label: "90" },
+] as const;
+type GraphDays = (typeof GRAPH_DAYS)[number]["value"];
+
+// 90 days ending on a fixed "today", shaped as GET /api/days answers, with
+// every mark the chart draws somewhere in the last 14: adjusted readings
+// (ghosts), rings, a ring then a missing day (L6), an entry without a
+// temperature, a tag without one (L9). Further back: a start on a day
+// with no entry (E13), "?" before the first start, and a fever.
+const GRAPH_TODAY = "2026-11-08";
+const GRAPH_STARTS = ["2026-08-20", "2026-09-17", "2026-10-15"];
+const GRAPH_MISSING = ["2026-09-17", "2026-10-03", "2026-10-04", "2026-11-02"];
+const GRAPH_DISTURBED: Record<string, "alcohol" | "illness" | "travel"> = {
+  "2026-09-05": "illness",
+  "2026-10-21": "alcohol",
+  "2026-11-01": "alcohol",
+  "2026-11-05": "illness",
+};
+const GRAPH_LATE = ["2026-10-27", "2026-11-07", "2026-09-30"];
+const GRAPH_EARLY = ["2026-11-04"];
+
+function graphDay(date: string): RangeDay {
+  const known = GRAPH_STARTS.filter((s) => s <= date);
+  const start = known.at(-1);
+  const cycleDay = start === undefined ? 0 : daysBetween(start, date) + 1;
+  const cycle =
+    start === undefined
+      ? ({ kind: "unknown" } as const)
+      : ({ kind: "in_cycle", number: known.length, day: cycleDay } as const);
+  const base = {
+    date,
+    fixed_time: "07:00",
+    cycle,
+    is_start: GRAPH_STARTS.includes(date),
+  };
+  if (GRAPH_MISSING.includes(date)) {
+    return { ...base, entry: null };
+  }
+  const tag = GRAPH_DISTURBED[date];
+  const noise = (daysBetween("2026-01-01", date) * 37) % 11;
+  const value =
+    date === "2026-09-05" ? 3890 : (cycleDay >= 16 ? 3668 : 3634) + noise * 2;
+  const late = GRAPH_LATE.includes(date);
+  const early = GRAPH_EARLY.includes(date);
+  const reading = {
+    raw: late ? value + 7 : early ? value - 5 : value,
+    value,
+    measured_at: late ? "07:45" : early ? "06:30" : "07:00",
+    adjusted: late || early,
+    timing: late ? ("late" as const) : early ? ("early" as const) : null,
+    minutes_off: late ? 45 : early ? 30 : null,
+  };
+  const noTemperature = date === "2026-10-28" || date === "2026-10-30";
+  return {
+    ...base,
+    entry: {
+      reading: noTemperature ? null : reading,
+      disturbed: tag !== undefined && !noTemperature,
+      disturbances:
+        date === "2026-10-30" ? ["travel"] : tag === undefined ? [] : [tag],
+      bleeding:
+        cycleDay >= 1 && cycleDay <= 4
+          ? "bleeding"
+          : cycleDay === 5
+            ? "spotting"
+            : "none",
+      secretion_category:
+        cycleDay >= 9 && cycleDay <= 11
+          ? "sticky"
+          : cycleDay === 12 || cycleDay === 13
+            ? "milky"
+            : cycleDay === 14 || cycleDay === 15
+              ? "clear_stretchy"
+              : cycleDay === 16
+                ? "sticky"
+                : null,
+      notes: null,
+    },
+  };
+}
+
+const GRAPH_ALL = Array.from({ length: 90 }, (_, i) =>
+  graphDay(addDays(GRAPH_TODAY, i - 89)),
+);
+
+function graphWindow(days: number): DaysRange {
+  const list = GRAPH_ALL.slice(-days);
+  return {
+    from: list[0].date,
+    to: GRAPH_TODAY,
+    unit: "celsius",
+    first_entry: "2026-08-11",
+    days: list,
+  };
 }

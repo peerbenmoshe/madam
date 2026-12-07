@@ -1,0 +1,356 @@
+// Browser check: the graph on /design, with the gallery's made-up days
+// (Slice 6, PR 7). Staged: it signs in to nothing and saves nothing. It
+// measures where the browser painted each mark, in CSS pixels, at 390 and
+// 360 px wide and at 7, 14, 30 and 90 days: every row mark and dot centred
+// in its column, the line through the dots, start lines on a column's left
+// edge, today's shading on today's column, no labels overlapping, nothing
+// wider than the phone. Then the line's runs (AC-10, AC-13, E6, E18), the
+// raw readings and the legend (AC-15, AC-3), taps, the keyboard, and a
+// colour audit: every fill and stroke is one of the design's tokens.
+//
+//   node chart.mjs <folder for screenshots> [BASE]
+import { spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const BASE = process.argv[3] ?? "http://localhost:8080";
+const OUT = process.argv[2];
+const PORT = 9333;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${PORT}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), "madam-cdp-"))}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
+
+let version;
+for (let i = 0; i < 100 && !version; i++) {
+  try { version = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json(); } catch { await sleep(100); }
+}
+const ws = new WebSocket(version.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener("open", r));
+let nextId = 1;
+const pending = new Map();
+const consoleLines = [];
+ws.addEventListener("message", (m) => {
+  const msg = JSON.parse(m.data);
+  if (msg.id && pending.has(msg.id)) {
+    const { resolve, reject } = pending.get(msg.id);
+    pending.delete(msg.id);
+    msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
+  } else if (msg.method === "Log.entryAdded") {
+    consoleLines.push(`[${msg.params.entry.level}] ${msg.params.entry.text}`);
+  } else if (msg.method === "Runtime.consoleAPICalled") {
+    consoleLines.push(`[console.${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description).join(" ")}`);
+  }
+});
+const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+  const id = nextId++;
+  pending.set(id, { resolve, reject });
+  ws.send(JSON.stringify({ id, method, params, sessionId }));
+});
+const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+const S = (method, params) => send(method, params, sessionId);
+await S("Page.enable"); await S("Runtime.enable"); await S("Log.enable");
+// A phone: 390 CSS pixels wide, which plain headless mode can't do.
+await S("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
+async function js(expression) {
+  const r = await S("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+async function waitFor(expression, what, ms = 12000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await js(`Boolean(${expression})`)) return true;
+    await sleep(100);
+  }
+  console.log(`   (timed out waiting for: ${what})`);
+  return false;
+}
+const settled = `document.querySelector("h1") && !document.body.innerText.includes("Loading…")`;
+async function goto(path) {
+  await S("Page.navigate", { url: BASE + path });
+  await sleep(150);
+  await waitFor(settled, `page ${path}`);
+}
+const q = JSON.stringify;
+async function type(label, text) {
+  await js(`(() => { const l = [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === ${q(label)});
+    if (!l) throw new Error("no field labelled " + ${q(label)}); const i = document.getElementById(l.htmlFor); i.focus(); i.select(); })()`);
+  await S("Input.insertText", { text });
+}
+async function click(text) {
+  await js(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${q(text)});
+    if (!b) throw new Error("no button " + ${q(text)}); b.click(); })()`);
+  await sleep(150);
+}
+const bodyText = () => js(`document.body.innerText`);
+const path = () => js(`location.pathname`);
+const h1 = () => js(`document.querySelector("h1")?.textContent ?? ""`);
+let failed = 0;
+function check(name, ok, detail = "") {
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : "\n        got: " + detail}`);
+}
+const has = async (s) => (await bodyText()).includes(s);
+
+// Which address each failed load was, so the favicon's known 404 can be
+// told apart from anything the chart asks for.
+const failedLoads = [];
+ws.addEventListener("message", (m) => {
+  const msg = JSON.parse(m.data);
+  if (msg.method === "Log.entryAdded" && msg.params.entry.level === "error") failedLoads.push(msg.params.entry.url ?? "");
+});
+
+// ---- the gallery's Graph section ----
+
+const SECTION = `[...document.querySelectorAll("h2")].find((h) => h.textContent === "Graph").parentElement`;
+async function showDays(n) {
+  await js(`[...(${SECTION}).querySelectorAll('[role="radiogroup"] label')].find((l) => l.textContent.trim() === "${n}").click()`);
+  await waitFor(`(${SECTION}).querySelectorAll("[data-column]").length === ${n}`, `${n} columns`);
+  await sleep(100);
+}
+async function key(name, code, keyCode) {
+  await S("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: keyCode });
+  await S("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: keyCode });
+  await sleep(100);
+}
+// A real tap where a finger would land: on the column of `date`, at `part`
+// of its height (0 is the plot's top, 1 the secretion row's bottom). The
+// browser decides what is under that point, so a mark drawn over the tap
+// target would catch it and fail the check.
+async function tap(date, part) {
+  const at = await js(`(() => { const c = (${SECTION}).querySelector('[data-column][data-date="${date}"]');
+    c.scrollIntoView({ block: "center" }); const b = c.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height * ${part} }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await S("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  }
+  await sleep(150);
+}
+// A picture of one element, scrolled into view first. Far down this long
+// page, a capture beyond the viewport painted the 90-day chart squeezed
+// into half its width while the DOM had it at full width (measured; the
+// cause is unknown), so the chart is never shot that way.
+async function shotInView(name, expression) {
+  await js(`(${expression}).scrollIntoView({ block: "start" })`);
+  await sleep(150);
+  const clip = await js(`(() => { const b = (${expression}).getBoundingClientRect();
+    return { x: b.left + scrollX, y: b.top + scrollY, width: b.width, height: Math.min(b.height, innerHeight), scale: 1 }; })()`);
+  const { data } = await S("Page.captureScreenshot", { format: "png", clip });
+  writeFileSync(join(OUT, name + ".png"), Buffer.from(data, "base64"));
+}
+const CHART = `(${SECTION}).querySelector(".bg-sheet")`;
+const LEGEND = `(${SECTION}).lastElementChild`;
+const selected = () => js(`(${SECTION}).querySelector("[data-selected]")?.dataset.selected ?? null`);
+const dotRadius = (date) => js(`Number((${SECTION}).querySelector('[data-dot="${date}"]')?.getAttribute("r"))`);
+
+// Everything measured in one go. A column's edges come from its tap
+// target; every other mark is compared with them.
+const MEASURE = `(() => {
+  const root = ${SECTION};
+  const svg = root.querySelector("svg.recharts-surface");
+  const s = svg.getBoundingClientRect();
+  const box = (e) => e.getBoundingClientRect();
+  const mid = (e) => { const b = box(e); return b.left + b.width / 2; };
+  const cols = new Map([...root.querySelectorAll("[data-column]")].map((c) => [c.dataset.date, box(c)]));
+  const list = [...cols.values()];
+  const centre = (date) => { const b = cols.get(date); return b.left + b.width / 2; };
+  let seams = 0;
+  for (let i = 1; i < list.length; i++) seams = Math.max(seams, Math.abs(list[i].left - list[i - 1].right));
+  let dots = 0;
+  const dotAt = [];
+  for (const d of root.querySelectorAll("[data-dot]")) {
+    dots = Math.max(dots, Math.abs(mid(d) - centre(d.dataset.dot)));
+    dotAt.push([mid(d), box(d).top + box(d).height / 2]);
+  }
+  const rows = {};
+  for (const e of root.querySelectorAll("[data-row][data-date]")) {
+    rows[e.dataset.row] = Math.max(rows[e.dataset.row] ?? 0, Math.abs(mid(e) - centre(e.dataset.date)));
+  }
+  // The line: every vertex of every run is the centre of a dot.
+  const paths = [...svg.querySelectorAll("path.recharts-line-curve")];
+  let vertices = 0, offDot = 0;
+  for (const p of paths) {
+    const nums = (p.getAttribute("d").match(/-?[0-9.]+/g) ?? []).map(Number);
+    for (let i = 0; i < nums.length; i += 2) {
+      vertices++;
+      const x = s.left + nums[i], y = s.top + nums[i + 1];
+      offDot = Math.max(offDot, Math.min(...dotAt.map(([dx, dy]) => Math.hypot(dx - x, dy - y))));
+    }
+  }
+  const starts = [...root.querySelectorAll("[data-start]")].map((g) => {
+    const l = g.querySelector("line"); return Math.abs(mid(l) - cols.get(g.dataset.start).left);
+  });
+  const today = root.querySelector("rect.fill-blush");
+  const t = today && box(today), tc = today && cols.get("2026-11-08");
+  const overlaps = {};
+  for (const row of ["date", "day"]) {
+    const bs = [...root.querySelectorAll("[data-row=" + row + "]")].map(box).sort((a, b) => a.left - b.left);
+    overlaps[row] = bs.filter((b, i) => i > 0 && b.left < bs[i - 1].right - 0.01).length;
+  }
+  const ys = [...svg.querySelectorAll(".recharts-cartesian-axis-tick-value")].map(box).sort((a, b) => a.top - b.top);
+  overlaps.temperature = ys.filter((b, i) => i > 0 && b.top < ys[i - 1].bottom - 0.01).length;
+  const r = (v) => Math.round(v * 100) / 100;
+  return {
+    columns: cols.size, cw: r(list[0].width), seams: r(seams),
+    dots: r(dots), rows: Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, r(v)])),
+    runs: paths.length, vertices, offDot: r(offDot),
+    starts: starts.map(r), today: t ? [r(t.left - tc.left), r(t.width - tc.width)] : null,
+    overlaps, letters: [...svg.querySelectorAll("text")].filter((e) => /^[CMS]$/.test(e.textContent)).length,
+    secretions: svg.querySelectorAll("[data-row=secretion]").length,
+    scroll: document.documentElement.scrollWidth - innerWidth,
+  };
+})()`;
+
+// The design's colours, as the browser computes them, and every colour
+// painted in the Graph section's drawings.
+const COLOURS = `(() => {
+  const tokens = {};
+  for (const name of ["surface", "sheet", "ink", "muted", "berry", "accent", "blush", "grid", "grid-strong", "rule", "danger"]) {
+    const p = document.createElement("p"); p.style.color = "var(--color-" + name + ")"; document.body.append(p);
+    tokens[getComputedStyle(p).color] = name; p.remove();
+  }
+  const used = {};
+  for (const e of (${SECTION}).querySelectorAll("svg circle, svg rect, svg line, svg path, svg text")) {
+    if (e.closest("defs")) continue;
+    const st = getComputedStyle(e);
+    // A line has no inside, so its fill paints nothing.
+    const paints = e.tagName === "line" ? [["stroke", st.stroke]] : [["fill", st.fill], ["stroke", st.stroke]];
+    for (const [what, c] of paints) {
+      if (c === "none" || c === "rgba(0, 0, 0, 0)") continue;
+      used[c] = tokens[c] ?? "NOT A TOKEN: " + e.tagName + " " + what + " " + (e.getAttribute("class") ?? "");
+    }
+  }
+  return used;
+})()`;
+
+const near = (v, limit = 0.5) => v <= limit;
+try {
+  // A phone turned back upright: the page narrows under a drawn chart.
+  // Emulation narrows the page but not innerWidth, so the chart is
+  // compared with the page's own width.
+  await goto("/design");
+  const widths = () => js(`[document.querySelector("main").getBoundingClientRect().width, Number((${SECTION}).querySelector("svg.recharts-surface").getAttribute("width"))]`);
+  await S("Emulation.setDeviceMetricsOverride", { width: 360, height: 844, deviceScaleFactor: 2, mobile: true });
+  await waitFor(`(${SECTION}).querySelector("svg.recharts-surface").getAttribute("width") === "360"`, "the chart to narrow", 3000);
+  check("the chart narrows with the page", JSON.stringify(await widths()) === "[360,360]", JSON.stringify(await widths()));
+  await S("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await waitFor(`(${SECTION}).querySelector("svg.recharts-surface").getAttribute("width") === "390"`, "the chart to widen", 3000);
+  check("…and widens with it", JSON.stringify(await widths()) === "[390,390]", JSON.stringify(await widths()));
+
+  for (const width of [390, 360]) {
+    // Loaded at each width, so that the page's own width is the phone's.
+    await S("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
+    await goto("/design");
+    check(`the page is ${width}px wide`, await js("innerWidth") === width, String(await js("innerWidth")));
+    for (const n of [7, 14, 30, 90]) {
+      await showDays(n);
+      const m = await js(MEASURE);
+      const at = `${n} days at ${width}px`;
+      console.log(`      ${at}: ${JSON.stringify(m)}`);
+      check(`${at}: one column a day, edge to edge`, m.columns === n && near(m.seams, 0.01), `${m.columns} columns, seams ${m.seams}`);
+      check(`${at}: every dot and row mark centred in its column`, near(m.dots) && Object.values(m.rows).every((v) => near(v)), JSON.stringify([m.dots, m.rows]));
+      check(`${at}: the line passes through the dots`, m.vertices > 0 && near(m.offDot), `${m.vertices} vertices, ${m.offDot}px off`);
+      // The starts are 20/08, 17/09 and 15/10: none in the last 7 or 14 days.
+      const starts = { 7: 0, 14: 0, 30: 1, 90: 3 }[n];
+      check(`${at}: ${starts} start line(s), on day 1's left edge`, m.starts.length === starts && m.starts.every((v) => near(v)), JSON.stringify(m.starts));
+      check(`${at}: today's shading is today's column`, m.today && near(Math.abs(m.today[0])) && near(Math.abs(m.today[1])), JSON.stringify(m.today));
+      check(`${at}: no labels overlap, temperatures included`, m.overlaps.date === 0 && m.overlaps.day === 0 && m.overlaps.temperature === 0, JSON.stringify(m.overlaps));
+      check(`${at}: a letter on each secretion mark at 17px a column or more, none below`, m.letters === (m.cw >= 17 ? m.secretions : 0), `${m.cw}px, ${m.letters} letters, ${m.secretions} marks`);
+      check(`${at}: nothing wider than the phone`, m.scroll <= 0, `${m.scroll}px too wide`);
+      if (n === 90) {
+        check(`${at}: three cycle starts, one on a day without an entry (E13)`, m.starts.length === 3
+          && await js(`Boolean((${SECTION}).querySelector('[data-start="2026-09-17"]')) && !(${SECTION}).querySelector('[data-dot="2026-09-17"]')`));
+        check(`${at}: day 1 always has its circle`, await js(`(${SECTION}).querySelectorAll("[data-row=day] circle").length`) === 3);
+        check(`${at}: dots shrink to 2.6`, await dotRadius("2026-11-08") === 2.6, String(await dotRadius("2026-11-08")));
+        // The fever on 05/09 stretches the axis to 39.0: labels every 0.2.
+        const temps = await js(`[...(${SECTION}).querySelectorAll(".recharts-cartesian-axis-tick-value")].map((t) => t.textContent)`);
+        check(`${at}: the fever's axis is labelled every 0.2, 36.2 to 39.0`, temps.length === 15 && temps.includes("36.2") && temps.includes("39.0") && !temps.includes("36.3"), temps.join(" "));
+      }
+      if (n === 14 && width === 390) {
+        await shotInView("p-chart-14", CHART);
+      }
+      if (n === 90) {
+        await shotInView(`p-chart-90${width === 360 ? "-360" : ""}`, CHART);
+      }
+    }
+  }
+  await S("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
+  // ---- the line, 26/10 to 08/11 ----
+  // 26 T, 27 T, 28 entry without a temperature, 29 T, 30 a tag without a
+  // temperature, 31 T, 01 disturbed, 02 missing, 03 T, 04 T, 05 disturbed,
+  // 06 T, 07 T, 08 T. Two runs: 26–27, and 03–08 stepping over 05.
+  await showDays(14);
+  const m14 = await js(MEASURE);
+  check("two runs: the line stops at each gap, and a lone reading has no line", m14.runs === 2, `${m14.runs} runs`);
+  // 2 + 5 vertices: had 31/10 been joined across the ring and the missing
+  // day (E6), or 29/10 across the tag without a temperature (E18), there
+  // would be more.
+  check("…the second steps over the ring on 05/11 (AC-10): 2 + 5 vertices", m14.vertices === 2 + 5, `${m14.vertices} vertices`);
+  check("rings on the two disturbed days, dots elsewhere", JSON.stringify(await js(`[...(${SECTION}).querySelectorAll("[data-ring]")].map((e) => e.dataset.dot)`)) === JSON.stringify(["2026-11-01", "2026-11-05"]));
+  check("no dot where there's no temperature (AC-13, E18)", await js(`["2026-10-28", "2026-10-30", "2026-11-02"].every((d) => !(${SECTION}).querySelector('[data-dot="' + d + '"]'))`));
+  const label = (date) => js(`(${SECTION}).querySelector('[data-column][data-date="${date}"]').getAttribute("aria-label")`);
+  check("each column tells a screen reader its day", await label("2026-11-05") === "05/11/2026: 36.68 °C, disturbed" && await label("2026-11-02") === "02/11/2026: no reading", await label("2026-11-05"));
+
+  // ---- raw readings and the legend (AC-15) ----
+  const ghosts = () => js(`[...(${SECTION}).querySelectorAll("[data-ghost]")].map((e) => e.dataset.ghost)`);
+  const legendHasGhost = () => js(`(${SECTION}).innerText.includes("Raw reading, before the time adjustment")`);
+  const dotY = () => js(`(${SECTION}).querySelector('[data-dot="2026-11-08"]').getAttribute("cy")`);
+  const before = await dotY();
+  check("raw readings start hidden, and so does their legend row", (await ghosts()).length === 0 && !(await legendHasGhost()));
+  await js(`[...(${SECTION}).querySelectorAll("label")].find((l) => l.textContent.trim() === "Show raw readings").click()`);
+  await sleep(150);
+  check("the switch shows a raw reading for each adjusted day only (AC-3)", JSON.stringify(await ghosts()) === JSON.stringify(["2026-10-27", "2026-11-04", "2026-11-07"]), JSON.stringify(await ghosts()));
+  check("…and the legend gains its row", await legendHasGhost());
+  check("a late reading's raw value is above its dot, an early one's below", await js(`(() => {
+    const y = (sel) => { const b = (${SECTION}).querySelector(sel).getBoundingClientRect(); return b.top + b.height / 2; };
+    return y('[data-ghost="2026-11-07"] circle') < y('[data-dot="2026-11-07"]') && y('[data-ghost="2026-11-04"] circle') > y('[data-dot="2026-11-04"]'); })()`));
+  check("the axis doesn't move when raw readings show", await dotY() === before, `${before} then ${await dotY()}`);
+
+  // ---- taps and the keyboard ----
+  await tap("2026-11-05", 0.97);
+  check("a tap on the secretion row opens that day", await selected() === "2026-11-05", String(await selected()));
+  check("…which is shaded, with its dot 2px larger", await dotRadius("2026-11-05") === 7.5, String(await dotRadius("2026-11-05")));
+  await shotInView("p-chart-selected", CHART);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await key("Enter", "Enter", 13);
+  check("← ← Enter opens two days earlier", await selected() === "2026-11-03", String(await selected()));
+  await key("End", "End", 35);
+  await key(" ", "Space", 32);
+  check("End, then Space, opens the last day", await selected() === "2026-11-08", String(await selected()));
+  check("the chart is one tab stop", await js(`(${SECTION}).querySelectorAll('[data-column][tabindex="0"]').length`) === 1);
+  await showDays(90);
+  await tap("2026-11-02", 0.4);
+  check("at 90 days, a tap on a missing day opens the nearest reading", await selected() === "2026-11-01", String(await selected()));
+  await tap("2026-11-08", 0.4);
+  check("…and a tap on a day with an entry opens that day", await selected() === "2026-11-08", String(await selected()));
+
+  // ---- colours ----
+  const used = await js(COLOURS);
+  console.log(`      colours: ${JSON.stringify(used)}`);
+  check("every colour in the chart and the legend is a design token", Object.values(used).every((v) => !v.startsWith("NOT A TOKEN")), JSON.stringify(used));
+  await shotInView("p-legend", LEGEND);
+} catch (error) {
+  failed++;
+  console.log("STOPPED: " + error.message);
+}
+
+const csp = consoleLines.filter((l) => /content security policy|refused to/i.test(l));
+check("no Content-Security-Policy violation", csp.length === 0, csp.join(" | "));
+const errors = consoleLines.filter((l) => /^\[(error|warning|console\.error|console\.warn|console\.warning)\]/.test(l));
+for (const line of consoleLines) console.log("   console: " + line.slice(0, 200));
+console.log(`console: ${consoleLines.length} lines, ${errors.length} errors or warnings; failed loads: ${failedLoads.join(", ") || "none"}`);
+for (const line of [...new Set(errors)].slice(0, 12)) console.log("   " + line.slice(0, 220));
+// The app has no favicon yet: the browser's own request for one is the
+// only failure allowed.
+const favicon = failedLoads.filter((u) => u.endsWith("/favicon.ico")).length;
+check("no error or warning in the console but the missing favicon", errors.length === favicon && failedLoads.length === favicon, failedLoads.join(", "));
+console.log(failed === 0 ? "ALL CHECKS PASSED" : `${failed} CHECK(S) FAILED`);
+ws.close(); chrome.kill();
+process.exit(failed === 0 ? 0 : 1);
