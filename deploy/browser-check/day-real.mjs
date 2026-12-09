@@ -92,6 +92,9 @@ async function goto(path) {
   await waitFor(settled, `page ${path}`);
 }
 const q = JSON.stringify;
+// The home screen is the graph: its presets are its surest sign.
+const HOME_GRAPH = `Boolean(document.querySelector('[role="radiogroup"][aria-label="Range in days"]'))`;
+const onHome = () => js(HOME_GRAPH);
 async function type(label, text) {
   await js(`(() => { const l = [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === ${q(label)});
     if (!l) throw new Error("no field labelled " + ${q(label)}); const i = document.getElementById(l.htmlFor); i.focus(); i.select(); })()`);
@@ -140,6 +143,12 @@ const deviceDay = (offset) => js(`(() => { const d = new Date(); d.setDate(d.get
 // ---- the day screen's own pieces ----
 const path = () => js(`location.pathname`);
 const hasButton = (text) => js(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === ${q(text)})`);
+// The graph's sticky button: "Add today's entry", or "Edit today's
+// entry" once today has one. Either opens today.
+async function openToday() {
+  await waitFor(HOME_GRAPH, "the graph");
+  await click((await hasButton("Edit today's entry")) ? "Edit today's entry" : "Add today's entry");
+}
 const temperatureInput = `document.querySelector('input[inputmode="decimal"]')`;
 const fieldValue = (label) => js(`(() => { const l = [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === ${q(label)}); return l ? document.getElementById(l.htmlFor).value : null; })()`);
 const boxText = (type) => js(`document.querySelector('input[type="${type}"]')?.closest("label").innerText ?? "(no ${type} box)"`);
@@ -191,7 +200,7 @@ try {
   await type("Email", EMAIL);
   await type("Password", PASSWORD);
   await click("Log in");
-  await waitFor(`["Set up your chart", "You're logged in"].includes(document.querySelector("h1")?.textContent)`, "a signed-in screen");
+  await waitFor(`["Set up your chart", "You're logged in"].includes(document.querySelector("h1")?.textContent) || ${HOME_GRAPH}`, "a signed-in screen");
   if ((await h1()) === "Log in") {
     throw new Error("the test account could not log in: check MADAM_CHECK_EMAIL and MADAM_CHECK_PASSWORD, and that the server uses madam-dev");
   }
@@ -200,7 +209,7 @@ try {
     check("not onboarded yet: onboarded through the API", onboarded.status === 200, q(onboarded));
     await goto("/");
   }
-  check("signed in, past onboarding", (await h1()) === "You're logged in", await h1());
+  check("signed in, past onboarding: the graph", await waitFor(HOME_GRAPH, "the graph"), await h1());
 
   today = await deviceDay(0);
   yesterday = await deviceDay(-1);
@@ -236,7 +245,7 @@ try {
   const fixed = empty.body.fixed_time;
 
   // ---- today's entry, through the screen ----
-  await click("Today's entry");
+  await openToday();
   await waitFor(settled, "today's entry");
   check("Today's entry opens today's address", (await path()) === `/day/${today}` && (await h1()) === "Today's entry", `${await path()} ${await h1()}`);
   check("…says it has no entry, and starts at her usual time", (await has("No entry yet.")) && (await boxText("time")).includes(fixed), `${fixed} / ${await boxText("time")}`);
@@ -254,7 +263,7 @@ try {
   check("the real server holds 34.20 °C at her usual time", saved.body?.entry?.temperature?.hundredths === 3420 && saved.body?.entry?.temperature?.unit === "celsius" && saved.body?.entry?.measured_at === fixed && saved.body?.entry?.bleeding === "none", q(saved.body));
 
   // ---- AC-13 and AC-4: yesterday, reached with the date box ----
-  await click("Today's entry");
+  await openToday();
   await waitFor(settled, "today's entry again");
   check("today opens with what was saved", (await fieldValue("Temperature")) === "34.20" && !(await has("No entry yet.")), String(await fieldValue("Temperature")));
   await pick("date", yesterday);
@@ -270,7 +279,7 @@ try {
   check("the real server holds yesterday with no temperature and no time", noTemperature.body?.entry?.temperature === null && noTemperature.body?.entry?.measured_at === null && noTemperature.body?.entry?.bleeding === "spotting" && noTemperature.body?.entry?.notes === "From the real pass.", q(noTemperature.body));
 
   // AC-4: a date that has an entry opens it.
-  await click("Today's entry");
+  await openToday();
   await waitFor(settled, "today's entry");
   await pick("date", yesterday);
   await waitFor(`location.pathname === "/day/${yesterday}" && ${settled}`, "yesterday again");
@@ -287,7 +296,7 @@ try {
   check("…replacing yesterday's entry, keeping what wasn't changed", changed.body?.entry?.temperature?.hundredths === 3662 && changed.body?.entry?.measured_at === later(fixed, 45) && changed.body?.entry?.notes === "From the real pass.", q(changed.body));
 
   // ---- Show all fields, through the screen ----
-  await click("Today's entry");
+  await openToday();
   await waitFor(settled, "today's entry");
   await pick("date", yesterday);
   await waitFor(`location.pathname === "/day/${yesterday}" && ${settled}`, "yesterday, for the extra fields");
@@ -307,7 +316,7 @@ try {
   check("the real server holds every extra answer, and kept the rest", extra?.sensation === "wet" && extra?.secretion_amount === 3 && extra?.secretion_description === "Stretches between fingers"
     && extra?.cervix_firmness === "firm" && extra?.cervix_position === "high_open" && q(extra?.symptoms) === q(["bloating"]) && extra?.intercourse === "protected"
     && extra?.temperature?.hundredths === 3662 && extra?.notes === "From the real pass.", q(extra));
-  await click("Today's entry");
+  await openToday();
   await waitFor(settled, "today's entry");
   await pick("date", yesterday);
   await waitFor(`location.pathname === "/day/${yesterday}" && ${settled}`, "yesterday, with its extras");

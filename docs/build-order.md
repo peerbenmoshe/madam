@@ -983,12 +983,15 @@ with screenshots and the live URL. Add the `LICENSE` (MIT). Then tag `v1.0.0`.
 
 ## 6. Open items this plan depends on
 
-Two need the first user, not us:
+Two needed the first user, not us. Both were answered through Pe'er before
+Slice 6's graph shipped (7 December 2026):
 
-- **The direction of the correction** — early adds, late subtracts. Confirm before
-  Slice 6 ships, because a sign error would be visibly wrong to her.
-- **The design on her phone**, early in the morning: is it readable? Before
-  Slice 6. Pe'er approves the design (`design-brief.md`); this check is about
+- ~~**The direction of the correction**~~ — early adds, late subtracts:
+  confirmed, with the rate (`fam-rules.md` §3.2).
+- ~~**The design on her phone**~~ — she looked at `/design`'s chart. The
+  90-day view's dots are close, which is fine for a view meant for trends;
+  milky and sticky were too alike, so sticky became `muted` at 35% (#87).
+  Pe'er approves the design (`design-brief.md`); her check was about
   readability, not taste.
 
 The rest are in `CLAUDE.md`'s verification list and are attached to the steps

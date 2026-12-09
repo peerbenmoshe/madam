@@ -159,6 +159,12 @@ export function Chart({ range, today, showRaw, selected, onOpen }: Props) {
             <YAxis
               type="number"
               domain={[degrees(axis.lo), degrees(axis.hi)]}
+              // Our domain, as given, without looking at the data: without
+              // this, a window with no reading at all has no Y scale, and
+              // nothing in the chart is drawn (recharts 3.10.1,
+              // util/isDomainSpecifiedByUser.js). The domain already holds
+              // every value (axisFor), so it changes nothing else.
+              allowDataOverflow
               ticks={ticks}
               // Every tick: Recharts drops one that would cross the SVG's
               // edge otherwise (measured in the rows spike).

@@ -32,19 +32,44 @@ function currentAddress(): string {
   return currentPath() + window.location.search;
 }
 
+// A history entry's state: a day opened from the graph says so, and
+// leaving that day returns to the graph's exact address, window and all
+// (docs/tech-stack.md §8). An address typed or opened from a link has none.
+type EntryState = { fromGraph: true } | null;
+
 // navigate goes to another address without reloading the page. With
 // replace, the current entry is overwritten, so Back doesn't return to it:
-// right after logging in, for example.
-export function navigate(path: string, options: { replace?: boolean } = {}) {
+// right after logging in, for example. fromGraph marks the new entry as
+// opened from the graph.
+export function navigate(
+  path: string,
+  options: { replace?: boolean; fromGraph?: boolean } = {},
+) {
   // The whole address: "/" from "/?days=30" is a move.
   if (path === currentAddress()) {
     return;
   }
+  const state: EntryState = options.fromGraph ? { fromGraph: true } : null;
   if (options.replace) {
-    window.history.replaceState(null, "", path);
+    window.history.replaceState(state, "", path);
   } else {
-    window.history.pushState(null, "", path);
+    window.history.pushState(state, "", path);
   }
   // pushState and replaceState don't announce themselves, so tell usePath.
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+// cameFromGraph: this entry was opened from the graph.
+export function cameFromGraph(): boolean {
+  return (window.history.state as EntryState)?.fromGraph === true;
+}
+
+// leave goes back to the graph this entry was opened from, at the address
+// it had, or else to `fallback`, replacing this entry.
+export function leave(fallback: string) {
+  if (cameFromGraph()) {
+    window.history.back();
+  } else {
+    navigate(fallback, { replace: true });
+  }
 }

@@ -24,8 +24,9 @@ import { Switch } from "./Switch.tsx";
 // from ⓘ; it is the panel only.
 
 type Props = {
-  // Her measurement time, "07:00", for the first row's words.
-  fixedTime: string;
+  // Her measurement time, "07:00", for the first row's words; null before
+  // it has been read.
+  fixedTime: string | null;
   showRaw: boolean;
   onShowRaw: (on: boolean) => void;
 };

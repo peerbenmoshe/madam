@@ -78,7 +78,7 @@ import type {
   DayForm,
   QuestionName,
 } from "../lib/dayText.ts";
-import { navigate } from "../lib/router.ts";
+import { cameFromGraph, leave, navigate } from "../lib/router.ts";
 import { HOME, dayPath } from "../lib/routes.ts";
 import { useToday } from "../lib/useToday.ts";
 
@@ -222,7 +222,12 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
     if (picked === "") return;
     setBoxDate(picked);
     if (picked !== date && dateProblem(picked, today) === null) {
-      navigate(dayPath(picked), { replace: true });
+      // Another day in the same place: opened from the graph, it still
+      // returns there.
+      navigate(dayPath(picked), {
+        replace: true,
+        fromGraph: cameFromGraph(),
+      });
     }
   }
 
@@ -341,7 +346,7 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
       <AppBar />
       <button
         type="button"
-        onClick={() => navigate(HOME, { replace: true })}
+        onClick={() => leave(HOME)}
         className="text-berry -ml-1 flex min-h-11 cursor-pointer items-center gap-1 font-bold"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4">
@@ -378,7 +383,12 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
             <Notice>{otherDayNotice(date, today)}</Notice>
             <Button
               variant="secondary"
-              onClick={() => navigate(dayPath(today), { replace: true })}
+              onClick={() =>
+                navigate(dayPath(today), {
+                  replace: true,
+                  fromGraph: cameFromGraph(),
+                })
+              }
             >
               {GO_TO_TODAY}
             </Button>

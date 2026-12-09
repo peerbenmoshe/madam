@@ -1,61 +1,372 @@
-import type { Session } from "@supabase/auth-js";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AppBar, NavLink } from "../components/AppBar.tsx";
 import { Button } from "../components/Button.tsx";
-import { FormError, Notice, Screen } from "../components/Screen.tsx";
-import { todayISO } from "../lib/date.ts";
-import { OPEN_TODAY } from "../lib/dayText.ts";
-import { navigate } from "../lib/router.ts";
-import { dayPath } from "../lib/routes.ts";
+import { CHART_HEIGHT, Chart } from "../components/Chart.tsx";
+import { DateBox } from "../components/DateBox.tsx";
+import { GraphLegend } from "../components/GraphLegend.tsx";
+import { Earlier, IconButton, Info, Later } from "../components/IconButton.tsx";
+import { FormError } from "../components/Screen.tsx";
+import { SegmentedControl } from "../components/SegmentedControl.tsx";
+import { ApiError, fetchDay, fetchDays } from "../lib/api.ts";
+import { formatDateLong } from "../lib/date.ts";
+import type { Day } from "../lib/dayText.ts";
+import {
+  PRESETS,
+  canPageEarlier,
+  canPageLater,
+  customLimits,
+  page,
+  windowDays,
+  withPreset,
+  type GraphWindow,
+  type Range,
+} from "../lib/graph.ts";
+import {
+  ADD_TODAY,
+  CUSTOM,
+  EARLIER,
+  FROM,
+  LATER,
+  LEGEND_BUTTON,
+  LOADING,
+  LOG_OUT,
+  PRESETS_LABEL,
+  RETRY,
+  TO,
+  UP_TO_90,
+  graphFailure,
+  homeLine,
+  todayButton,
+  windowLength,
+  windowTitle,
+} from "../lib/graphText.ts";
+import { navigate, useSearch } from "../lib/router.ts";
+import {
+  dayPath,
+  graphOfAddress,
+  graphPath,
+  type GraphAddress,
+} from "../lib/routes.ts";
+import { useShowRaw } from "../lib/showRaw.ts";
 import { useLogOut } from "../lib/useLogOut.ts";
 
-// What a signed-in, onboarded person sees until the chart exists
-// (Slice 6): proof that the account works end to end, the way to today's
-// entry, and a way out.
+// The home screen: her temperatures over the window the address names
+// (docs/design-brief.md §6.1, docs/tech-stack.md §8). The address is the
+// state: the presets, Custom and ‹ › only write a new one (replacing, so
+// Back doesn't walk through every page), and the page reads what it says.
 //
-// It is also where a signed-in person lands when her account couldn't be
-// read at all (App.tsx): problem then says why, and onRetry, when given,
-// tries again.
+// The graph is read with one request per window (GET /api/days), again
+// when the tab comes back into view, and again on every return from a day:
+// the app shows the day screen instead of this one, so coming back mounts
+// it fresh. The line under the title reads today on its own, because the
+// window can be paged away from today.
+//
+// Until the popup (Slice 6, PR 9) a tap opens the day screen, which comes
+// back here, to the same address.
 
 type Props = {
-  session: Session;
-  problem?: string;
-  onRetry?: () => void;
+  // The device's date (useToday).
+  today: string;
+  // The server says her setup is gone: the app reads her account again.
+  onNotOnboarded: () => void;
 };
 
-export function HomePage({ session, problem, onRetry }: Props) {
+type Graph =
+  | { state: "loading" }
+  | { state: "ready"; range: Range }
+  | { state: "failed"; message: string };
+
+const CUSTOM_VALUE = "custom";
+const RANGE_OPTIONS = [
+  ...PRESETS.map((n) => ({ value: String(n), label: String(n) })),
+  { value: CUSTOM_VALUE, label: CUSTOM },
+];
+
+// useReadAgain counts the times the tab came back into view.
+function useReadAgain(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible") {
+        setCount((n) => n + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
+  return count;
+}
+
+export function HomePage({ today, onNotOnboarded }: Props) {
+  const search = useSearch();
+  // What the address names, without a popup until PR 9 builds one.
+  const shown: GraphAddress = useMemo(
+    () => ({ ...graphOfAddress(search, today), day: null }),
+    [search, today],
+  );
+  const { window: w, custom } = shown;
+  const go = (window: GraphWindow, isCustom: boolean) =>
+    navigate(graphPath({ window, custom: isCustom, day: null }, today), {
+      replace: true,
+    });
+
+  // The address bar says what is shown: an address the page couldn't use
+  // becomes the one it shows instead.
+  useEffect(() => {
+    navigate(graphPath(shown, today), { replace: true });
+  }, [shown, today]);
+
+  const readAgain = useReadAgain();
+  const [attempt, setAttempt] = useState(0);
+  const [graph, setGraph] = useState<Graph>({ state: "loading" });
+  // Her first entry, from the last answer: ‹ stops there.
+  const [firstEntry, setFirstEntry] = useState<string | null>(null);
+  useEffect(() => {
+    // Ignore an answer that arrives after the window has changed.
+    let current = true;
+    fetchDays({ from: w.from, to: w.to }).then(
+      (range) => {
+        if (!current) return;
+        setGraph({ state: "ready", range });
+        setFirstEntry(range.first_entry);
+      },
+      (error: unknown) => {
+        if (!current) return;
+        const failure = graphFailure(
+          error instanceof ApiError ? error : { status: -1 },
+        );
+        if (failure.kind === "notOnboarded") {
+          onNotOnboarded();
+        } else {
+          setGraph({ state: "failed", message: failure.message });
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [w.from, w.to, readAgain, attempt, onNotOnboarded]);
+
+  const [todayDay, setTodayDay] = useState<Day | null>(null);
+  useEffect(() => {
+    let current = true;
+    fetchDay(today).then(
+      (day) => {
+        if (current) setTodayDay(day);
+      },
+      (error: unknown) => {
+        if (!current) return;
+        if (error instanceof ApiError && error.code === "not_onboarded") {
+          onNotOnboarded();
+        }
+        // Otherwise the line is left out: the graph says what went wrong.
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [today, readAgain, attempt, onNotOnboarded]);
+  const knownToday = todayDay?.date === today ? todayDay : null;
+
+  const [showRaw, setShowRaw] = useShowRaw();
   const logOut = useLogOut();
+  const openDay = (date: string) =>
+    navigate(dayPath(date), { fromGraph: true });
+
+  // The chart, when what was read is this window; the last one stays up
+  // while the same window is read again.
+  const range =
+    graph.state === "ready" &&
+    graph.range.from === w.from &&
+    graph.range.to === w.to
+      ? graph.range
+      : null;
+  const limits = customLimits(w, today, firstEntry);
+
   return (
-    <Screen
-      title="You're logged in"
-      sub={<span className="wrap-anywhere">{session.user.email}</span>}
-    >
-      <div className="grid gap-6">
-        {problem ? (
-          <FormError>{problem}</FormError>
-        ) : (
-          <>
-            <Notice>Your account is ready. The chart comes next.</Notice>
-            {/* Today is worked out when she taps, never kept from earlier. */}
-            <Button onClick={() => navigate(dayPath(todayISO()))}>
-              {OPEN_TODAY}
-            </Button>
-          </>
-        )}
+    // At least a screen tall, so "Add today's entry" sits at the bottom
+    // even when the page is shorter than the phone, where the toast clears
+    // it (Toast.tsx), as the day screen's Save does.
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4">
+      <AppBar>
+        <NavLink disabled={logOut.busy} onClick={logOut.logOut}>
+          {LOG_OUT}
+        </NavLink>
+      </AppBar>
+      <div className="pt-2.5 pb-[18px]">
+        <h1 className="text-[1.75rem] leading-[1.15] font-extrabold tracking-[-0.015em]">
+          {formatDateLong(today)}
+        </h1>
+        {/* Its height is kept while today is read, so nothing jumps. */}
+        <p className="text-muted mt-1 min-h-6">
+          {knownToday && homeLine(knownToday)}
+        </p>
         {logOut.problem && <FormError>{logOut.problem}</FormError>}
-        <div className="flex flex-wrap gap-3">
-          {onRetry && (
-            <Button variant="secondary" onClick={onRetry}>
-              Try again
-            </Button>
-          )}
-          <Button
-            variant="secondary"
-            disabled={logOut.busy}
-            onClick={logOut.logOut}
-          >
-            Log out
-          </Button>
-        </div>
       </div>
-    </Screen>
+
+      <section className="bg-sheet border-rule -mx-4 border-y pt-3 pb-2.5">
+        <div className="px-4">
+          <LegendRow
+            showRaw={showRaw}
+            onShowRaw={setShowRaw}
+            fixedTime={
+              knownToday?.fixed_time ?? range?.days.at(-1)?.fixed_time ?? null
+            }
+          />
+          <div className="mt-2.5">
+            <SegmentedControl
+              label={PRESETS_LABEL}
+              options={RANGE_OPTIONS}
+              value={custom ? CUSTOM_VALUE : String(windowDays(w))}
+              onChange={(value) =>
+                value === CUSTOM_VALUE
+                  ? go(w, true)
+                  : go(withPreset(w, Number(value), today, firstEntry), false)
+              }
+            />
+          </div>
+          {custom && (
+            <div className="mt-2.5 grid grid-cols-2 items-start gap-2">
+              <DateBox
+                label={FROM}
+                value={w.from}
+                min={limits.from.min}
+                max={limits.from.max}
+                onChange={(from) => from && go({ from, to: w.to }, true)}
+              />
+              <DateBox
+                label={TO}
+                value={w.to}
+                min={limits.to.min}
+                max={limits.to.max}
+                onChange={(to) => to && go({ from: w.from, to }, true)}
+              />
+              <p className="text-muted col-span-2 text-xs">{UP_TO_90}</p>
+            </div>
+          )}
+          <div className="mt-2.5 flex items-center justify-between gap-2">
+            <IconButton
+              aria-label={EARLIER}
+              disabled={!canPageEarlier(w, firstEntry)}
+              onClick={() => go(page(w, -1, today, firstEntry), custom)}
+            >
+              <Earlier />
+            </IconButton>
+            <p className="text-center text-[0.9375rem] leading-tight font-bold tabular-nums">
+              {windowTitle(w)}
+              <small className="text-muted block text-xs font-normal">
+                {windowLength(w)}
+              </small>
+            </p>
+            <IconButton
+              aria-label={LATER}
+              disabled={!canPageLater(w, today)}
+              onClick={() => go(page(w, 1, today, firstEntry), custom)}
+            >
+              <Later />
+            </IconButton>
+          </div>
+        </div>
+        <div className="mt-2">
+          {range !== null ? (
+            <Chart
+              range={range}
+              today={today}
+              showRaw={showRaw}
+              selected={null}
+              onOpen={openDay}
+            />
+          ) : (
+            // The chart's own height, so the page doesn't jump when it
+            // arrives.
+            <div
+              className="grid place-items-center gap-3 px-4"
+              style={{ height: CHART_HEIGHT }}
+            >
+              {graph.state === "failed" ? (
+                <div className="grid justify-items-center gap-3">
+                  <FormError>{graph.message}</FormError>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setAttempt((n) => n + 1)}
+                  >
+                    {RETRY}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-muted">{LOADING}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="min-h-6 flex-1" />
+      <div className="bg-surface border-rule sticky bottom-0 z-10 border-t pt-3 pb-[calc(14px+env(safe-area-inset-bottom,0px))]">
+        <Button onClick={() => openDay(today)}>
+          {knownToday ? todayButton(knownToday) : ADD_TODAY}
+        </Button>
+      </div>
+    </main>
+  );
+}
+
+// The controls' first row: ⓘ at its right, which opens the legend under
+// it. Escape or a tap anywhere else closes it. Slice 7's Dates/Cycle
+// toggle joins it at the left (docs/design-brief.md §6.1); the presets
+// have their own row below, as there, because the two don't fit side by
+// side at 360px.
+function LegendRow({
+  showRaw,
+  onShowRaw,
+  fixedTime,
+}: {
+  showRaw: boolean;
+  onShowRaw: (on: boolean) => void;
+  // Her measurement time on the window's last day, once read.
+  fixedTime: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const legendId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative flex justify-end">
+      <IconButton
+        aria-label={LEGEND_BUTTON}
+        aria-expanded={open}
+        aria-controls={legendId}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Info />
+      </IconButton>
+      {open && (
+        <div
+          id={legendId}
+          className="absolute top-full right-0 z-20 mt-2 w-[min(310px,calc(100vw-32px))] rounded-[18px] shadow-[0_18px_40px_-18px_rgba(43,23,38,0.4)]"
+        >
+          <GraphLegend
+            fixedTime={fixedTime}
+            showRaw={showRaw}
+            onShowRaw={onShowRaw}
+          />
+        </div>
+      )}
+    </div>
   );
 }

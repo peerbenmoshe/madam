@@ -25,7 +25,7 @@ mkdir -p "$work"
 cp "$here"/*.mjs "$work"/
 
 status=0
-for script in auth-screens.mjs auth-first-use.mjs onboarding.mjs day.mjs chart.mjs; do
+for script in auth-screens.mjs auth-first-use.mjs onboarding.mjs day.mjs chart.mjs graph.mjs; do
 	[ -z "$only" ] || [ "$only" = "$script" ] || continue
 	echo "=== $script"
 	# cmd.exe needs a Windows folder as its working directory. Its exit
@@ -41,7 +41,7 @@ done
 # onboarding-real.mjs needs an account that hasn't onboarded, which
 # `make browser-check` gives it; day-real.mjs onboards one itself if
 # needed, so it can also run alone.
-for script in onboarding-real.mjs day-real.mjs; do
+for script in onboarding-real.mjs day-real.mjs graph-real.mjs; do
 	[ -z "$only" ] || [ "$only" = "$script" ] || continue
 	if [ -z "${MADAM_CHECK_EMAIL:-}" ] || [ -z "${MADAM_CHECK_PASSWORD:-}" ]; then
 		echo "=== $script: skipped (no test account in the environment; see \"The test account\" in README.md)"

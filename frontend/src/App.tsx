@@ -6,13 +6,14 @@ import { Toast } from "./components/Toast.tsx";
 import { ApiError, fetchMe } from "./lib/api.ts";
 import type { Me } from "./lib/api.ts";
 import { accountProblem } from "./lib/authText.ts";
-import { navigate, usePath } from "./lib/router.ts";
+import { leave, navigate, usePath } from "./lib/router.ts";
 import { HOME, dayOfPath } from "./lib/routes.ts";
 import { useToday } from "./lib/useToday.ts";
 import { useAuth } from "./lib/useAuth.ts";
 import { DayPage } from "./pages/DayPage.tsx";
 import DesignPage from "./pages/DesignPage.tsx";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage.tsx";
+import { AccountProblemPage } from "./pages/AccountProblemPage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
 import { LogInPage } from "./pages/LogInPage.tsx";
 import { OnboardingPage } from "./pages/OnboardingPage.tsx";
@@ -129,9 +130,11 @@ function SignedIn({ session, path }: { session: Session; path: string }) {
     setAccount({ state: "checking" });
     setAttempt((n) => n + 1);
   }, []);
+  // Saved or deleted: back to the graph it was opened from, read again,
+  // or home.
   const dayDone = useCallback((message: string) => {
     setToast(message);
-    navigate(HOME, { replace: true });
+    leave(HOME);
   }, []);
 
   // The day the address names, once she may see days at all.
@@ -175,7 +178,7 @@ function SignedIn({ session, path }: { session: Session; path: string }) {
 
     case "failed":
       return (
-        <HomePage
+        <AccountProblemPage
           session={session}
           problem={accountProblem(account.status)}
           // A refused session won't get better by asking again: log out.
@@ -194,7 +197,7 @@ function SignedIn({ session, path }: { session: Session; path: string }) {
           {day !== null ? (
             <DayPage date={day} onDone={dayDone} onNotOnboarded={readAgain} />
           ) : (
-            <HomePage session={session} />
+            <HomePage today={today} onNotOnboarded={readAgain} />
           )}
           {toast !== null && <Toast message={toast} onDone={hideToast} />}
         </>

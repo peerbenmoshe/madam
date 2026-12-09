@@ -87,10 +87,10 @@ adjusted = raw + 0.05 °C × (fixed_time − measured_time) / 30 minutes
 rises through the morning, so a reading taken later than usual is assumed to be
 higher than it would have been at the fixed time, and is corrected downward.
 
-> **Unverified.** The direction is our reading of the method, not something
-> confirmed against her paper chart or a source. Confirm with her before the
-> graph ships — a sign error here would be visibly wrong to someone who has been
-> charting by hand for months.
+> **Confirmed by the first user** (through Pe'er, 7 December 2026): early adds,
+> late subtracts, at this rate, as on her paper chart. It was our reading of
+> the method until then, checked before the graph shipped because a sign error
+> would be visibly wrong to someone who has charted by hand for months.
 
 The rate is **fixed in v1**. A user-configurable rate is a future idea
 (`spec-v1.md` §14).
@@ -910,8 +910,7 @@ nothing is drawn to the left of day 2 whatever came before day 1.
 
 ## 13. Open items
 
-- **Direction of the correction** (§3.2) — confirm with her that early adds and
-  late subtracts, matching her paper chart.
+- ~~**Direction of the correction** (§3.2)~~ — confirmed by her, 7 December 2026.
 - **The 35–39 °C bounds** (§9) — an assumption, tunable once there is real usage.
 - **Legal and privacy check** — required before sign-up opens publicly, not before
   v1: GDPR (health data is a special category) and Israel's Privacy Protection Law

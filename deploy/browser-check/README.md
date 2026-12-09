@@ -14,6 +14,9 @@ across the screen, and a second tab stranded on "Choose a new password".
 | `onboarding-real.mjs` | Onboarding once, for real: a test account logs in, answers, and the real server stores it. Only with `make browser-check` |
 | `day.mjs` | The day screen in every state: an empty day, an entry, the live line, the three questions (two in a row, and a change forgetting the answers), the line under the title, the cycle-start switch and what it says (AC-5, AC-6), a start saved alone or with an entry, each refusal, the date box as the way between days, addresses that aren't a day, a lost connection, and a screen left open past midnight. Staged, like `onboarding.mjs` |
 | `day-real.mjs` | The day screen for real: the test account saves days and cycle starts through the screen, and the real server asks its three questions, suggests a cycle (AC-5, AC-6, AC-7), renumbers the days after a start marked earlier (AC-8), and stores the answers. It clears the eleven days it uses first, and prints how long `GET` takes. It onboards the account through the API if it hasn't been, so it also runs alone |
+| `chart.mjs` | The chart alone, on `/design`'s made-up 90 days: alignment of dots, rows and columns at 7, 14, 30 and 90 days and at 390 and 360px, the line's runs, rings, raw readings, taps and keys, and every colour a token |
+| `graph.mjs` | The home screen's graph over 100 made-up days: the presets, ‹ › and where they stop, Custom and its refusals (AC-11), addresses typed or saved, the legend and "Show raw readings" kept on the device (AC-15), a tap opening a day and Back returning to the same graph, today's entry saved and drawn, reading again when the tab returns, the failures, and 360px. Staged |
+| `graph-real.mjs` | The graph for real: the test account's fourteen days are cleared and saved through the API, and the graph draws the real server's answer (AC-3, AC-10, AC-13, AC-15). A start saved on the day screen renumbers it on the way back. It prints how long a 90-day `GET /api/days` takes. It onboards the account if needed, so it also runs alone |
 
 All of them also fail on any Content-Security-Policy violation.
 
@@ -66,7 +69,7 @@ page and the server agree.
 /api/days/{date}`, and also moves the page's clock past midnight while the
 day screen is open.
 
-`onboarding-real.mjs` and `day-real.mjs` are the opposite: nothing staged. It logs in as a real
+`onboarding-real.mjs`, `day-real.mjs` and `graph-real.mjs` are the opposite: nothing staged. It logs in as a real
 account, and the page's token, our API and the database all meet. It also
 sends that real token straight at the endpoint: a second submit must be a
 409, a date three days ahead a 422.

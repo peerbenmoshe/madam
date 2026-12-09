@@ -36,6 +36,9 @@ export function temperatureText(hundredths: number, unit: Unit): string {
 
 // ---- the home screen ----
 
+export const LOG_OUT = "Log out";
+export const LOADING = "Loading…";
+export const RETRY = "Try again";
 export const ADD_TODAY = "Add today's entry";
 export const EDIT_TODAY = "Edit today's entry";
 
@@ -86,9 +89,9 @@ export const LEGEND_BUTTON = "What the marks mean";
 export const LEGEND_ON = "On the graph";
 export const LEGEND_UNDER = "Under the graph";
 // fixedTime is her measurement time, "07:00": the mock's words with her
-// own time in them.
-export function legendReading(fixedTime: string): string {
-  return `Reading, adjusted to ${fixedTime} when taken early or late`;
+// own time in them. null before it has been read.
+export function legendReading(fixedTime: string | null): string {
+  return `Reading, adjusted to ${fixedTime ?? "your usual time"} when taken early or late`;
 }
 export const LEGEND_RING = "Disturbed reading. The line skips it";
 export const LEGEND_GHOST = "Raw reading, before the time adjustment";

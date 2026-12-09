@@ -283,7 +283,9 @@ an entry opens the nearest day with a reading, within about one column per
 
 **In Slice 6** (planned 3 December 2026; `tech-stack.md` §3 and §8):
 - **The Dates/Cycle toggle is hidden** until Slice 7 builds the cycle view
-  (Pe'er). Until then the controls start with the presets.
+  (Pe'er). Until then ⓘ is alone on the controls' first row, at its right,
+  and the presets have the row below. They don't fit side by side at 360px:
+  the presets are 300px, and with ⓘ the row needs 382px (PR 8, measured).
 - **The app bar keeps "Log out"** until Settings (Slice 9); "Cycles" and
   "Settings" arrive with their screens.
 - **The days are columns,** as drawn above: each dot at its column's
@@ -642,6 +644,6 @@ cycle. It can't be undone.").
   column with a title, fields, one primary button and links
   (`frontend/src/pages/`). Pe'er checked them on a phone. Their words are in
   `frontend/src/lib/authText.ts`.
-- **The first user's readability check** on her phone at 07:00, before
-  Slice 6 (`build-order.md` §6). Pe'er approves the design; her check is
-  about readability, not taste.
+- ~~**The first user's readability check**~~ — done on `/design`'s chart
+  before Slice 6's graph shipped (`build-order.md` §6, 7 December 2026).
+  Pe'er approves the design; her check was about readability, not taste.
