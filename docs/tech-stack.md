@@ -3104,6 +3104,9 @@ the popup §6.2; the data is §3's range.
 back to a fill, which is the spike's dots layer, and 3.11.2 changed the
 line animation's last frame. Both touch what the spike measured, and
 nothing in 3.11 is needed. Moving later is its own PR.
+Dependabot holds both back (`ignore` in `.github/dependabot.yml`, since
+9 December, after its npm group proposed 3.11.3 in #91), so that PR is a
+decision, not a weekly bump.
 
 **The address holds the window, and the open popup:**
 
@@ -3569,7 +3572,8 @@ Dockerfile's base images, and since 0c `gomod` in `/tools`), configured in
 *Since 0e:* **`npm` in `/frontend`**, with a **7-day cooldown** (a release
 is proposed only once it is a week old, because compromised npm versions are
 usually found and pulled within days) and TypeScript majors held back until
-typescript-eslint supports 7. The `docker` entry holds back Node majors (odd
+typescript-eslint supports 7. *Since Slice 6:* Recharts and `react-is` are
+held back entirely (§8, the graph). The `docker` entry holds back Node majors (odd
 majors are never LTS; a major move is a decision). A Dependabot PR that moves
 the `node:` tag fails "Node versions agree" until `.nvmrc` is updated on the
 same PR. Dependabot's own runs also appear on `main`

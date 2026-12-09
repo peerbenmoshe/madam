@@ -51,6 +51,11 @@ updates:
       # 6 November 2026). Lift this when it supports 7.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # The graph is built and measured on Recharts 3.10.1 with react-is
+      # 19.3.1 (docs/tech-stack.md §8, decided 2 December 2026). Moving is
+      # its own PR, checked with chart.mjs and graph.mjs; lift this then.
+      - dependency-name: recharts
+      - dependency-name: react-is
 
   - package-ecosystem: github-actions
     directory: /
