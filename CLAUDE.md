@@ -94,7 +94,7 @@ gh run list --workflow keepalive.yml       # its runs; add --event schedule for 
 Every frontend target runs `check-node` first and installs `node_modules`
 (`npm ci`) when the lockfile is newer.
 
-**Node:** exactly the version in `.nvmrc` (26.13.0). `nvm use` in the repository
+**Node:** exactly the version in `.nvmrc` (26.14.0). `nvm use` in the repository
 switches to it; `make check-node` refuses anything else. The Dockerfile's
 `node:` tag must say the same version, and CI fails if it doesn't.
 
