@@ -5,7 +5,7 @@
 # the Node in .nvmrc (CI fails if the two differ); Debian, like the Go stage,
 # because the lockfile's native packages are the glibc ones. Nothing from this
 # stage reaches the runtime image except the built files.
-FROM node:26.13.0-trixie-slim AS frontend
+FROM node:26.14.0-trixie-slim AS frontend
 WORKDIR /src
 
 # Dependencies first, cached until the lockfile changes. .npmrc turns off
@@ -18,7 +18,7 @@ RUN npm run typecheck && npm run build
 
 # Build stage: compile a static binary. Pinned to the exact Go patch release,
 # like the rest of the toolchain; Dependabot proposes updates.
-FROM golang:1.27.3-trixie AS build
+FROM golang:1.27.4-trixie AS build
 WORKDIR /src
 
 # Dependencies first, so this layer stays cached until go.mod or go.sum changes.
