@@ -3193,8 +3193,9 @@ Two things it found:
   drawing is now positioned absolutely inside a box of fixed height, so
   its width never counts, and the check narrows the page under it.
 - **The temperature labels overlapped** once a fever stretched the axis:
-  to 39.0 °C, 29 labels in 236px. The axis rule stays; the labels thin
-  (below).
+  to 39.0 °C, 29 labels in 236px. The labels thin (below). *Since
+  7 December,* the axis also stops growing at 35.80–37.50, and a fever
+  is a marker at its edge (below).
 
 *As built (Slice 6, PR 8):* the home screen, `pages/HomePage.tsx`, checked
 by `graph.mjs` (staged) and `graph-real.mjs` (the real server). Two more
@@ -3205,7 +3206,9 @@ things the checks found:
   has `allowDataOverflow` (`util/isDomainSpecifiedByUser.js`); otherwise
   it merges it with the data's own domain, which no reading leaves
   undefined, and the axis gets no scale. The Y axis now has it. With
-  readings it changes nothing, because `axisFor` already holds every value.
+  readings it changes nothing, because every point drawn is inside the
+  domain: `axisFor` holds every value, and since the fever marker one
+  beyond it is drawn at its edge.
 - **At 360px the page was 366px wide**, the presets and ⓘ side by side.
   A phone widens its page to fit what overflows, and `innerWidth` with it,
   so a check that the page is no wider than `innerWidth` passes. The
@@ -3243,9 +3246,29 @@ The rows spike measured the mock's rule letting the circle cover 2 labels at
 `lib/graph.ts`, tested): a label needs 16px, so while each 0.1 °C step has
 that much room every step is labelled, and otherwise every 0.2, 0.5 or
 1.0 °C, always on round values (0.4 °F and so on in °F's 0.2 steps). The
-paper's lines stay on every step. Not done: clipping the axis at a
-fever, which would keep the normal range large but hide the reading's
-real height.
+paper's lines stay on every step.
+
+**The axis stops growing, and a fever is a marker** (Pe'er, 7 December
+2026, after the first user's look at `/design`). A 38.90 fever stretched
+the 90-day axis to 39.0 and squeezed the normal range, where the shift is
+read, into the bottom third. `axisFor` still grows a tenth at a time to
+fit every value, raw ones included, but **to at most 35.80–37.50 °C**
+(96.4–99.6 °F, an assumption like °F's minimum: 35.8 and 37.5 °C rounded
+outward to the 0.2 steps). At the limit, labels still thin to every 0.2.
+A value outside the axis is **off the scale** (`offScale`, tested):
+- the dot becomes an arrowhead inside the plot, tip on the edge, pointing
+  out, filled like a dot or hollow like a ring; from 17px a column its
+  value is written just inside it on a `sheet` halo;
+- the line runs to the tip: the run's point is the value clamped to the
+  axis (`onScale`), so a disturbed fever is still skipped;
+- a raw reading off the scale isn't drawn: pinned to the edge, it would
+  read as the marker;
+- the column's tap target and label are unchanged, so the popup (PR 9)
+  shows the real reading. That was Pe'er's condition.
+
+Rejected: clipping without a marker (it hides the reading's height and
+that there is one); a marker in the margin above the plot (the cycle-start
+marker's place); the axis growing without a limit (the old rule).
 
 **No animation of the chart** (`isAnimationActive={false}`).
 `design-brief.md` §8 lets motion answer a person's action only, and a line

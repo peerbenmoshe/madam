@@ -226,10 +226,14 @@ Cycle 4, day 8. Nothing logged yet today.
 **The chart:**
 - **Paper:** horizontal lines every 0.05 °C, heavier every 0.10 °C, which is
   where the Y labels are ("36.5"). A vertical line between days. The range
-  is at least 36.20–37.00 and grows to fit the visible readings. When it
-  grows too far for a label on every 0.10 °C (16px each), the labels
-  thin to every 0.2, 0.5 or 1.0 °C, on round values; the lines don't
-  (Slice 6, PR 7: a fever to 39.0 made them overlap on `/design`).
+  is at least 36.20–37.00 and grows to fit the visible readings, **to at
+  most 35.80–37.50**. When it grows too far for a label on every 0.10 °C
+  (16px each), the labels thin to every 0.2 °C, on round values;
+  the lines don't (Slice 6, PR 7: a fever to 39.0 made them overlap on
+  `/design`). *Changed 7 December 2026 (Pe'er):* the range used to grow
+  without a limit, and a 38.90 fever squeezed the normal range, where
+  the shift is read, into the bottom third. A reading beyond the limit
+  is a marker at the edge (below).
 - **Rows under the plot**, in the same day columns:
   - **Date:** day of the month.
   - **Day:** cycle day. Day 1 sits in a `accent` circle, and it's "?" inside
@@ -247,7 +251,17 @@ Cycle 4, day 8. Nothing logged yet today.
     connect;
   - a raw reading (only with "Show raw readings" on) is a small faded
     `berry` dot, joined to its adjusted dot by a dotted line;
-  - the line is `berry`, 2px, and a day without a temperature ends it.
+  - the line is `berry`, 2px, and a day without a temperature ends it;
+  - **a reading off the scale** (above or below the range at its limit;
+    a fever) is an arrowhead inside the plot, its tip on the edge,
+    pointing out. It is filled like a dot, hollow when disturbed, grows
+    with the selected day, and the line runs to its tip (or skips it, as
+    a ring). From 17px a column its value ("38.40") is written just
+    inside it, on a halo of `sheet`. The column's tap target and its
+    label for screen readers are a day's like any other, so the popup
+    shows the real reading. A raw reading off the scale isn't drawn.
+    It stays out of the margin above the plot, which is the cycle-start
+    marker's place. (Pe'er, 7 December 2026.)
 - **A cycle start:** a dashed ink line at the left edge of day 1, through
   the plot and the rows, with a `accent` marker on top.
 - **Today's column** is shaded `blush`. **The selected day** (popup open) is
@@ -259,8 +273,9 @@ Cycle 4, day 8. Nothing logged yet today.
   label, so a cycle-day label closer than 19px to it is hidden (Pe'er,
   6 December 2026: at 90 days the circle covered its neighbours, measured
   in Slice 6's rows spike).
-- **Legend,** behind ⓘ: every mark above with a drawn sample, then the
-  "Show raw readings" switch. The ghost sample shows only while ghosts do.
+- **Legend,** behind ⓘ: every mark above with a drawn sample, the
+  off-the-scale arrowhead included, then the "Show raw readings" switch.
+  The ghost sample shows only while ghosts do.
 
 **Controls:**
 - **Dates view:** presets 7, 14, 30, 60, 90 and **Custom**, then **‹ ›**

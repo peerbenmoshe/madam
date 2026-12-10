@@ -126,6 +126,10 @@ test("the legend uses her own measurement time", () => {
     "Reading, adjusted to your usual time when taken early or late",
   );
   assert.equal(t.LEGEND_RING, "Disturbed reading. The line skips it");
+  assert.equal(t.LEGEND_OFF_SCALE, "Reading off the scale, such as a fever");
+  // Written by the marker, in the axis's own unit, like its labels.
+  assert.equal(t.offScaleText(3840), "38.40");
+  assert.equal(t.offScaleText(3505), "35.05");
   assert.equal(t.SHOW_RAW, "Show raw readings");
 });
 

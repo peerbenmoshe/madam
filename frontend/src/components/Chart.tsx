@@ -26,6 +26,8 @@ import {
   dateLabels,
   dayForColumn,
   density,
+  offScale,
+  onScale,
   type Axis,
   type Range,
   type RangeDay,
@@ -36,6 +38,7 @@ import {
   SECRETION_LETTERS,
   columnLabel,
   cycleDayText,
+  offScaleText,
   unitSymbol,
 } from "../lib/graphText.ts";
 import { lineRuns } from "../lib/segments.ts";
@@ -48,8 +51,9 @@ import { lineRuns } from "../lib/segments.ts";
 // its day's dot.
 //
 // Layers, bottom to top: today's and the selected day's columns, the paper,
-// the rows and the cycle starts; the line (Recharts, 400); the dots, rings
-// and raw readings (600); the tap targets (above everything).
+// the rows and the cycle starts; the line (Recharts, 400); the dots, rings,
+// off-scale markers and raw readings (600); the tap targets (above
+// everything).
 //
 // It draws what the server sent and computes nothing about her cycle or
 // her temperatures (docs/tech-stack.md §1.3): only where to put them.
@@ -126,11 +130,12 @@ export function Chart({ range, today, showRaw, selected, onOpen }: Props) {
       const k = runOf.get(i);
       const reading = day.entry?.reading;
       if (k !== undefined && reading) {
-        point[`s${k}`] = degrees(reading.value);
+        // Clamped, so the line runs to an off-scale marker's tip.
+        point[`s${k}`] = degrees(onScale(reading.value, axis));
       }
       return point;
     });
-  }, [days, runs]);
+  }, [days, runs, axis]);
   const ticks = useMemo(
     () => axisLabels(axis, PLOT_HEIGHT).map(degrees),
     [axis],
@@ -164,6 +169,8 @@ export function Chart({ range, today, showRaw, selected, onOpen }: Props) {
               // nothing in the chart is drawn (recharts 3.10.1,
               // util/isDomainSpecifiedByUser.js). The domain already holds
               // every value (axisFor), so it changes nothing else.
+              // Every point is inside it: an off-scale value is drawn
+              // at its edge (onScale).
               allowDataOverflow
               ticks={ticks}
               // Every tick: Recharts drops one that would cross the SVG's
@@ -198,7 +205,12 @@ export function Chart({ range, today, showRaw, selected, onOpen }: Props) {
               />
             ))}
             <ZIndexLayer zIndex={DefaultZIndexes.scatter}>
-              <Marks days={days} showRaw={showRaw} selected={selected} />
+              <Marks
+                days={days}
+                axis={axis}
+                showRaw={showRaw}
+                selected={selected}
+              />
             </ZIndexLayer>
             <ZIndexLayer zIndex={DefaultZIndexes.label + 100}>
               <Columns
@@ -525,13 +537,16 @@ function Paper({
   return <g aria-hidden="true">{out}</g>;
 }
 
-// Over the line: raw readings (when shown), then the dots and rings.
+// Over the line: raw readings (when shown), then the dots and rings, and
+// the off-scale markers in their place.
 function Marks({
   days,
+  axis,
   showRaw,
   selected,
 }: {
   days: readonly RangeDay[];
+  axis: Axis;
   showRaw: boolean;
   selected: string | null;
 }) {
@@ -549,8 +564,10 @@ function Marks({
       continue;
     }
     const cx = columns.middle(day.date);
-    const cy = y(degrees(reading.value)) ?? 0;
-    if (showRaw && reading.adjusted) {
+    const cy = y(degrees(onScale(reading.value, axis))) ?? 0;
+    // A raw reading off the scale isn't drawn: at the edge, it would read
+    // as the marker.
+    if (showRaw && reading.adjusted && !offScale(reading.raw, axis)) {
       const rawY = y(degrees(reading.raw)) ?? 0;
       ghosts.push(
         <g key={day.date} data-ghost={day.date}>
@@ -574,6 +591,29 @@ function Marks({
       );
     }
     const ring = day.entry?.disturbed === true;
+    const r = day.date === selected ? look.dot + SELECTED_GROWTH : look.dot;
+    const className = ring
+      ? "fill-sheet stroke-berry"
+      : "fill-accent stroke-berry";
+    const strokeWidth = ring ? 2 : 1.75;
+    const off = offScale(reading.value, axis);
+    if (off) {
+      dots.push(
+        <OffScale
+          key={day.date}
+          date={day.date}
+          off={off}
+          ring={ring}
+          cx={cx}
+          edge={cy}
+          r={r}
+          value={look.values ? offScaleText(reading.value) : null}
+          className={className}
+          strokeWidth={strokeWidth}
+        />,
+      );
+      continue;
+    }
     dots.push(
       <circle
         key={day.date}
@@ -581,11 +621,9 @@ function Marks({
         data-ring={ring || undefined}
         cx={cx}
         cy={cy}
-        r={day.date === selected ? look.dot + SELECTED_GROWTH : look.dot}
-        className={
-          ring ? "fill-sheet stroke-berry" : "fill-accent stroke-berry"
-        }
-        strokeWidth={ring ? 2 : 1.75}
+        r={r}
+        className={className}
+        strokeWidth={strokeWidth}
       />,
     );
   }
@@ -593,6 +631,61 @@ function Marks({
     <g aria-hidden="true">
       {ghosts}
       {dots}
+    </g>
+  );
+}
+
+// A reading off the scale (a fever): an arrowhead inside the plot, its tip
+// on the edge, pointing out, as large as the dot it replaces. From 17px a
+// column its value is written just inside it, on a halo of the sheet, so
+// the line and the paper don't run through the digits. Its column's tap
+// target is a day's like any other: the popup shows the real reading.
+function OffScale({
+  date,
+  off,
+  ring,
+  cx,
+  edge,
+  r,
+  value,
+  className,
+  strokeWidth,
+}: {
+  date: string;
+  off: "above" | "below";
+  ring: boolean;
+  cx: number;
+  edge: number;
+  r: number;
+  value: string | null;
+  className: string;
+  strokeWidth: number;
+}) {
+  // Inward: down from the top edge, up from the bottom one.
+  const inward = off === "above" ? 1 : -1;
+  const half = r + 1;
+  const base = edge + inward * (2 * r + 1);
+  return (
+    <g data-marker={date} data-off={off} data-ring={ring || undefined}>
+      <path
+        d={`M${cx},${edge} L${cx + half},${base} L${cx - half},${base} Z`}
+        className={className}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+      />
+      {value !== null && (
+        <text
+          x={cx}
+          y={base + inward * 9}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-berry stroke-sheet text-[10px] font-bold"
+          strokeWidth={3}
+          paintOrder="stroke"
+        >
+          {value}
+        </text>
+      )}
     </g>
   );
 }
