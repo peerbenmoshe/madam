@@ -12,6 +12,8 @@ const {
   onScale,
   canPageEarlier,
   canPageLater,
+  canStepEarlier,
+  canStepLater,
   customLimits,
   cycleMarks,
   dateLabels,
@@ -19,6 +21,8 @@ const {
   defaultWindow,
   density,
   page,
+  stepDay,
+  swipeStep,
   windowDays,
   withPreset,
 } = await import("./graph.ts");
@@ -116,6 +120,102 @@ test("a preset keeps the end date, clamped the same way", () => {
     withPreset(w("2026-10-12", "2026-10-25"), 30, TODAY, "2026-09-30"),
     w("2026-09-30", "2026-10-29"),
   );
+});
+
+// ---- the day popup's stepping ----
+
+test("the popup's ‹ stops at her first entry, and is off with no entries", () => {
+  assert.equal(canStepEarlier("2026-07-02", "2026-07-01"), true);
+  assert.equal(canStepEarlier("2026-07-01", "2026-07-01"), false);
+  // A day before her first entry (a window that starts before it).
+  assert.equal(canStepEarlier("2026-06-20", "2026-07-01"), false);
+  assert.equal(canStepEarlier(TODAY, null), false);
+});
+
+test("the popup's › stops at today", () => {
+  assert.equal(canStepLater("2026-11-07", TODAY), true);
+  assert.equal(canStepLater(TODAY, TODAY), false);
+});
+
+test("a step inside the window moves one calendar day and keeps the window", () => {
+  const win = w("2026-10-26", TODAY);
+  const first = "2026-07-01";
+  assert.deepEqual(stepDay(win, "2026-11-05", -1, TODAY, first), {
+    window: win,
+    day: "2026-11-04",
+  });
+  assert.deepEqual(stepDay(win, "2026-11-05", 1, TODAY, first), {
+    window: win,
+    day: "2026-11-06",
+  });
+});
+
+test("a step past the window's edge pages it, as the arrows do", () => {
+  const first = "2026-07-01";
+  assert.deepEqual(
+    stepDay(w("2026-10-26", TODAY), "2026-10-26", -1, TODAY, first),
+    { window: w("2026-10-12", "2026-10-25"), day: "2026-10-25" },
+  );
+  assert.deepEqual(
+    stepDay(w("2026-10-12", "2026-10-25"), "2026-10-25", 1, TODAY, first),
+    { window: w("2026-10-26", TODAY), day: "2026-10-26" },
+  );
+});
+
+test("a paged window that is clamped still holds the new day", () => {
+  // By her first entry: the window starts on it, and the day is inside.
+  assert.deepEqual(
+    stepDay(
+      w("2026-10-12", "2026-10-25"),
+      "2026-10-12",
+      -1,
+      TODAY,
+      "2026-10-05",
+    ),
+    { window: w("2026-10-05", "2026-10-18"), day: "2026-10-11" },
+  );
+  // By today: the window ends on it, and the day is inside.
+  assert.deepEqual(
+    stepDay(
+      w("2026-10-20", "2026-11-02"),
+      "2026-11-02",
+      1,
+      TODAY,
+      "2026-07-01",
+    ),
+    { window: w("2026-10-26", TODAY), day: "2026-11-03" },
+  );
+});
+
+test("no step past her first entry or today: null, and nothing moves", () => {
+  const win = w("2026-10-26", TODAY);
+  assert.equal(stepDay(win, "2026-10-26", -1, TODAY, "2026-10-26"), null);
+  assert.equal(stepDay(win, TODAY, 1, TODAY, "2026-07-01"), null);
+  assert.equal(stepDay(win, "2026-11-05", -1, TODAY, null), null);
+});
+
+test("from a typed window wholly before her first entry, › still finds the day", () => {
+  // Paging alone would jump to her first entry and lose the day.
+  assert.deepEqual(
+    stepDay(
+      w("2026-06-01", "2026-06-10"),
+      "2026-06-10",
+      1,
+      TODAY,
+      "2026-07-01",
+    ),
+    { window: w("2026-06-11", "2026-06-20"), day: "2026-06-11" },
+  );
+});
+
+test("a swipe is over 60px sideways and over 1.5 times the vertical", () => {
+  assert.equal(swipeStep(-61, 0), 1, "to the left: the next day");
+  assert.equal(swipeStep(61, 0), -1, "to the right: the day before");
+  assert.equal(swipeStep(-60, 0), null, "60px exactly is too short");
+  assert.equal(swipeStep(-90, 60), null, "1.5 times exactly is too diagonal");
+  assert.equal(swipeStep(-90, 59), 1);
+  assert.equal(swipeStep(0, 0), null, "a tap");
+  assert.equal(swipeStep(10, -200), null, "a scroll");
 });
 
 test("Custom's limits: no end before the start, at most 90 days, nothing in the future (AC-11)", () => {

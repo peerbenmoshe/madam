@@ -3,6 +3,7 @@ import { AppBar, NavLink } from "../components/AppBar.tsx";
 import { Button } from "../components/Button.tsx";
 import { CHART_HEIGHT, Chart } from "../components/Chart.tsx";
 import { DateBox } from "../components/DateBox.tsx";
+import { DaySheet } from "../components/DaySheet.tsx";
 import { GraphLegend } from "../components/GraphLegend.tsx";
 import { Earlier, IconButton, Info, Later } from "../components/IconButton.tsx";
 import { FormError } from "../components/Screen.tsx";
@@ -14,8 +15,11 @@ import {
   PRESETS,
   canPageEarlier,
   canPageLater,
+  canStepEarlier,
+  canStepLater,
   customLimits,
   page,
+  stepDay,
   windowDays,
   withPreset,
   type GraphWindow,
@@ -40,8 +44,16 @@ import {
   windowLength,
   windowTitle,
 } from "../lib/graphText.ts";
-import { navigate, useSearch } from "../lib/router.ts";
 import {
+  cameFromGraph,
+  correctAddress,
+  leave,
+  navigate,
+  onBrowserMove,
+  useSearch,
+} from "../lib/router.ts";
+import {
+  HOME,
   dayPath,
   graphOfAddress,
   graphPath,
@@ -61,8 +73,10 @@ import { useLogOut } from "../lib/useLogOut.ts";
 // it fresh. The line under the title reads today on its own, because the
 // window can be paged away from today.
 //
-// Until the popup (Slice 6, PR 9) a tap opens the day screen, which comes
-// back here, to the same address.
+// A tap opens the day popup (DaySheet), which the address holds too:
+// opening it pushes, stepping replaces, and closing it goes back, so a
+// phone's Back closes it. "Show day" pushes the day screen, which comes
+// back here to the same address, popup open, read again.
 
 type Props = {
   // The device's date (useToday).
@@ -99,22 +113,53 @@ function useReadAgain(): number {
 
 export function HomePage({ today, onNotOnboarded }: Props) {
   const search = useSearch();
-  // What the address names, without a popup until PR 9 builds one.
+  // What the address names: the window, and the popup's day or null.
   const shown: GraphAddress = useMemo(
-    () => ({ ...graphOfAddress(search, today), day: null }),
+    () => graphOfAddress(search, today),
     [search, today],
   );
   const { window: w, custom } = shown;
-  const go = (window: GraphWindow, isCustom: boolean) =>
-    navigate(graphPath({ window, custom: isCustom, day: null }, today), {
+  // A new address in place of this one. The entry keeps what it says
+  // about coming from the graph, so closing the popup still goes back.
+  const replace = (address: GraphAddress) =>
+    navigate(graphPath(address, today), {
       replace: true,
+      fromGraph: cameFromGraph(),
     });
+  const go = (window: GraphWindow, isCustom: boolean) =>
+    replace({ window, custom: isCustom, day: null });
 
   // The address bar says what is shown: an address the page couldn't use
   // becomes the one it shows instead.
   useEffect(() => {
-    navigate(graphPath(shown, today), { replace: true });
+    navigate(graphPath(shown, today), {
+      replace: true,
+      fromGraph: cameFromGraph(),
+    });
   }, [shown, today]);
+
+  // The popup's address while it is open, and the column to give the focus
+  // back to once it closes.
+  const popupAt = useRef<GraphAddress | null>(null);
+  useEffect(() => {
+    popupAt.current = shown.day !== null ? shown : null;
+  }, [shown]);
+  const [refocus, setRefocus] = useState<string | null>(null);
+  // Closing goes back, to the window the popup was opened on. When its
+  // steps paged the graph, the graph stays on the window they reached: the
+  // address is corrected as it arrives, so the old window is never shown
+  // or read.
+  useEffect(() => {
+    const onMove = () => {
+      const was = popupAt.current;
+      if (was === null || window.location.pathname !== HOME) return;
+      if (graphOfAddress(window.location.search, today).day !== null) return;
+      popupAt.current = null;
+      setRefocus(was.day);
+      correctAddress(graphPath({ ...was, day: null }, today));
+    };
+    return onBrowserMove(onMove);
+  }, [today]);
 
   const readAgain = useReadAgain();
   const [attempt, setAttempt] = useState(0);
@@ -172,6 +217,16 @@ export function HomePage({ today, onNotOnboarded }: Props) {
   const logOut = useLogOut();
   const openDay = (date: string) =>
     navigate(dayPath(date), { fromGraph: true });
+  const openPopup = (date: string) =>
+    navigate(graphPath({ ...shown, day: date }, today), { fromGraph: true });
+  const step = (direction: -1 | 1) => {
+    if (shown.day === null) return;
+    const next = stepDay(w, shown.day, direction, today, firstEntry);
+    if (next !== null) replace({ window: next.window, custom, day: next.day });
+  };
+  // Back to the graph without it: the entry under it when it was opened
+  // here, or else this address without its day.
+  const closePopup = () => leave(graphPath({ ...shown, day: null }, today));
 
   // The chart, when what was read is this window; the last one stays up
   // while the same window is read again.
@@ -273,8 +328,10 @@ export function HomePage({ today, onNotOnboarded }: Props) {
               range={range}
               today={today}
               showRaw={showRaw}
-              selected={null}
-              onOpen={openDay}
+              selected={shown.day}
+              onOpen={openPopup}
+              focusDate={refocus}
+              onFocused={() => setRefocus(null)}
             />
           ) : (
             // The chart's own height, so the page doesn't jump when it
@@ -307,6 +364,20 @@ export function HomePage({ today, onNotOnboarded }: Props) {
           {knownToday ? todayButton(knownToday) : ADD_TODAY}
         </Button>
       </div>
+
+      {shown.day !== null && (
+        <DaySheet
+          date={shown.day}
+          day={range?.days.find((d) => d.date === shown.day) ?? null}
+          unit={range?.unit ?? "celsius"}
+          problem={graph.state === "failed" ? graph.message : null}
+          canEarlier={canStepEarlier(shown.day, firstEntry)}
+          canLater={canStepLater(shown.day, today)}
+          onStep={step}
+          onShow={() => shown.day && openDay(shown.day)}
+          onClose={closePopup}
+        />
+      )}
     </main>
   );
 }

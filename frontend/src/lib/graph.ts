@@ -167,6 +167,72 @@ export function customLimits(
   };
 }
 
+// ---- the day popup: stepping one calendar day (design-brief.md §6.2) ----
+
+// The popup's ‹: off on her first entry or before it, and always with no
+// entries at all.
+export function canStepEarlier(
+  day: string,
+  firstEntry: string | null,
+): boolean {
+  return firstEntry !== null && day > firstEntry;
+}
+
+// The popup's ›: off on today.
+export function canStepLater(day: string, today: string): boolean {
+  return day < today;
+}
+
+// stepDay is the popup after ‹ or › (or a swipe, or ← →): the next
+// calendar day, empty or not, and the window that shows it. That is the
+// same window while the day stays in it, else the window paged by its own
+// length, as the graph's arrows page it. null where the arrow is off.
+export function stepDay(
+  w: GraphWindow,
+  day: string,
+  direction: -1 | 1,
+  today: string,
+  firstEntry: string | null,
+): { window: GraphWindow; day: string } | null {
+  const allowed =
+    direction < 0 ? canStepEarlier(day, firstEntry) : canStepLater(day, today);
+  if (!allowed) {
+    return null;
+  }
+  const next = addDays(day, direction);
+  if (next >= w.from && next <= w.to) {
+    return { window: w, day: next };
+  }
+  const paged = page(w, direction, today, firstEntry);
+  if (next >= paged.from && next <= paged.to) {
+    return { window: paged, day: next };
+  }
+  // Only from a typed window that lies wholly before her first entry:
+  // paging would jump to it. The window starts on the day instead.
+  const days = windowDays(w);
+  const end = addDays(next, days - 1);
+  return { window: ending(end < today ? end : today, days), day: next };
+}
+
+// The mock's swipe: further sideways than this, in CSS pixels…
+export const SWIPE_DISTANCE = 60;
+// …and more than this many times the vertical movement.
+export const SWIPE_RATIO = 1.5;
+
+// swipeStep is the step a finger's movement over the popup asks for: to
+// the left is the next day (like turning a page), to the right the day
+// before, and anything else (a tap, a scroll, a short or diagonal drag)
+// null.
+export function swipeStep(dx: number, dy: number): -1 | 1 | null {
+  if (
+    Math.abs(dx) <= SWIPE_DISTANCE ||
+    Math.abs(dx) <= Math.abs(dy) * SWIPE_RATIO
+  ) {
+    return null;
+  }
+  return dx < 0 ? 1 : -1;
+}
+
 // ---- density: how much the chart draws per column ----
 
 // Below this many pixels per day the labels thin out and the secretion

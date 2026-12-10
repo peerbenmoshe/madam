@@ -55,6 +55,33 @@ function Row({ sample, children }: { sample: ReactNode; children: ReactNode }) {
   );
 }
 
+// The cycle-start mark: a dashed line under a HotPink circle. The day
+// popup's "Cycle 4 starts on this day." shows it too.
+const START = (
+  <>
+    <line
+      x1={17}
+      x2={17}
+      y1={4}
+      y2={20}
+      className="stroke-ink"
+      strokeOpacity={0.7}
+      strokeDasharray="4 3"
+    />
+    <circle
+      cx={17}
+      cy={4}
+      r={4.5}
+      className="fill-accent stroke-ink"
+      strokeWidth={1.5}
+    />
+  </>
+);
+
+export function StartMark() {
+  return <Sample>{START}</Sample>;
+}
+
 const dot = (cx: number, cy: number, r: number) => (
   <circle
     cx={cx}
@@ -210,30 +237,7 @@ export function GraphLegend({ fixedTime, showRaw, onShowRaw }: Props) {
       >
         {LEGEND_GAP}
       </Row>
-      <Row
-        sample={
-          <>
-            <line
-              x1={17}
-              x2={17}
-              y1={4}
-              y2={20}
-              className="stroke-ink"
-              strokeOpacity={0.7}
-              strokeDasharray="4 3"
-            />
-            <circle
-              cx={17}
-              cy={4}
-              r={4.5}
-              className="fill-accent stroke-ink"
-              strokeWidth={1.5}
-            />
-          </>
-        }
-      >
-        {LEGEND_START}
-      </Row>
+      <Row sample={START}>{LEGEND_START}</Row>
       <hr className="border-rule my-0.5" />
       <h2 className="font-bold">{LEGEND_UNDER}</h2>
       <Row

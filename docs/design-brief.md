@@ -352,6 +352,28 @@ an entry opens the nearest day with a reading, within about one column per
   `lib/graphText.ts`, with tests.
 - **Swipe** is the mock's: a sideways movement of more than 60px, and more
   than 1.5 times the vertical one.
+- **The popup only shows a day; it never edits one** (Pe'er, 9 December
+  2026). "Show day" and "Add entry" open the day screen, where all
+  entering and editing stays. Why: stepping to the next day would meet
+  unsaved typing; the form is long, with a sticky Save, and would be
+  cramped in a sheet with the keyboard open; the save questions would
+  stack on top of the sheet; and the day screen already has its own
+  address.
+
+*As built (Slice 6, PR 9):*
+- **Timing shows only on an adjusted reading,** as the "45 min late" flag.
+  The mock also wrote "On time" and "20 min late, no change"; the server
+  sends the minutes only when the value changed (`tech-stack.md` §3), and
+  At already shows the time.
+- **The date is 1.125rem, on one line,** not the mock's 1.25rem: at 360px
+  "Wednesday 09/12/2026" wrapped between the arrows, and a two-line date
+  on some days moved the arrows while stepping.
+- **Closing after a step paged the graph leaves the graph on that
+  window,** not the one the popup was opened on.
+- **The details scroll under the swipe too** (`touch-action: pan-y` on
+  them as well as the sheet), and a phone's scrollbar runs in the sheet's
+  margin, not over the values.
+- **Closing gives the focus back** to the day's column.
 
 ### 6.3 Day entry
 
