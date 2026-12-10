@@ -8,6 +8,8 @@ const {
   PRESETS,
   axisFor,
   axisLabels,
+  offScale,
+  onScale,
   canPageEarlier,
   canPageLater,
   customLimits,
@@ -147,6 +149,7 @@ test("density follows the mock's three steps", () => {
   assert.deepEqual(density(21), {
     every: 1,
     letters: true,
+    values: true,
     columnLines: true,
     dot: 5.5,
     ghost: 3.41,
@@ -156,6 +159,8 @@ test("density follows the mock's three steps", () => {
   assert.equal(density(17).letters, true);
   assert.equal(density(16.99).every, 2);
   assert.equal(density(16.99).letters, false);
+  assert.equal(density(17).values, true);
+  assert.equal(density(16.99).values, false);
   assert.equal(density(16.99).dot, 4);
   assert.equal(density(9).dot, 4);
   assert.equal(density(8.99).dot, 2.6);
@@ -312,9 +317,19 @@ test("the axis is at least 36.20–37.00 °C", () => {
 test("it grows a tenth at a time, with a margin, to fit every value", () => {
   assert.equal(axisFor(withReadings([[3697]]), "celsius").hi, 3710);
   assert.equal(axisFor(withReadings([[3623]]), "celsius").lo, 3610);
-  // A fever, tagged illness (the spike's E16): the axis goes up to fit it.
-  assert.equal(axisFor(withReadings([[3896]]), "celsius").hi, 3900);
-  assert.equal(axisFor(withReadings([[3500]]), "celsius").lo, 3490);
+  assert.equal(axisFor(withReadings([[3735]]), "celsius").hi, 3740);
+  assert.equal(axisFor(withReadings([[3586]]), "celsius").lo, 3580);
+});
+
+test("…to at most 35.80–37.50 °C: a fever doesn't stretch it (Pe'er, 7 December)", () => {
+  const most = { lo: 3580, hi: 3750, step: 10 };
+  // A fever, tagged illness (the spike's E16), and one far below.
+  assert.deepEqual(axisFor(withReadings([[3896], [3500]]), "celsius"), most);
+  // At the limit, the margin no longer fits: 37.48 still has its dot.
+  assert.equal(axisFor(withReadings([[3748]]), "celsius").hi, 3750);
+  assert.equal(axisFor(withReadings([[3582]]), "celsius").lo, 3580);
+  // A raw reading counts up to the limit too.
+  assert.equal(axisFor(withReadings([[3700, 3790]]), "celsius").hi, 3750);
 });
 
 test("raw readings count even while hidden, so the switch never moves the axis (AC-15)", () => {
@@ -326,6 +341,29 @@ test("raw readings count even while hidden, so the switch never moves the axis (
 test("°F: at least 97.2–98.6 in 0.2 steps (an assumption until Slice 9)", () => {
   assert.deepEqual(axisFor([], "fahrenheit"), { lo: 9720, hi: 9860, step: 20 });
   assert.equal(axisFor(withReadings([[9860]]), "fahrenheit").hi, 9880);
+  // At most 96.4–99.6: 35.8 and 37.5 °C, outward to the 0.2 steps.
+  assert.deepEqual(axisFor(withReadings([[10200], [9500]]), "fahrenheit"), {
+    lo: 9640,
+    hi: 9960,
+    step: 20,
+  });
+});
+
+test("a value outside the axis is off the scale, above or below; the edges aren't", () => {
+  const axis = { lo: 3580, hi: 3750, step: 10 };
+  assert.equal(offScale(3890, axis), "above");
+  assert.equal(offScale(3751, axis), "above");
+  assert.equal(offScale(3750, axis), null);
+  assert.equal(offScale(3655, axis), null);
+  assert.equal(offScale(3580, axis), null);
+  assert.equal(offScale(3579, axis), "below");
+});
+
+test("the line runs to the marker: a value is drawn clamped to the axis", () => {
+  const axis = { lo: 3580, hi: 3750, step: 10 };
+  assert.equal(onScale(3890, axis), 3750);
+  assert.equal(onScale(3500, axis), 3580);
+  assert.equal(onScale(3655, axis), 3655);
 });
 
 // The chart's plot is 236px tall, and a label needs 16px.
@@ -347,7 +385,12 @@ test("a stretched axis labels every 0.2, 0.5 or 1.0, on round values", () => {
     axisLabels({ lo: 3620, hi: 3770, step: 10 }, 236),
     range(3620, 3760, 20),
   );
-  // Up to the gallery's 38.90 fever: 28 steps of 8.4px.
+  // At the axis's limit, 35.80–37.50: 17 steps of 13.9px, every 0.2.
+  assert.deepEqual(
+    axisLabels({ lo: 3580, hi: 3750, step: 10 }, 236),
+    range(3580, 3740, 20),
+  );
+  // Before the limit, a 38.90 fever stretched it: 28 steps of 8.4px.
   assert.deepEqual(
     axisLabels({ lo: 3620, hi: 3900, step: 10 }, 236),
     range(3620, 3900, 20),

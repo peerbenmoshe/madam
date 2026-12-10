@@ -579,8 +579,9 @@ type GraphDays = (typeof GRAPH_DAYS)[number]["value"];
 // 90 days ending on a fixed "today", shaped as GET /api/days answers, with
 // every mark the chart draws somewhere in the last 14: adjusted readings
 // (ghosts), rings, a ring then a missing day (L6), an entry without a
-// temperature, a tag without one (L9). Further back: a start on a day
-// with no entry (E13), "?" before the first start, and a fever.
+// temperature, a tag without one (L9), a fever off the scale. Further
+// back: a start on a day with no entry (E13), "?" before the first start,
+// a disturbed fever (E16) and a reading below the scale.
 const GRAPH_TODAY = "2026-11-08";
 const GRAPH_STARTS = ["2026-08-20", "2026-09-17", "2026-10-15"];
 const GRAPH_MISSING = ["2026-09-17", "2026-10-03", "2026-10-04", "2026-11-02"];
@@ -590,8 +591,16 @@ const GRAPH_DISTURBED: Record<string, "alcohol" | "illness" | "travel"> = {
   "2026-11-01": "alcohol",
   "2026-11-05": "illness",
 };
-const GRAPH_LATE = ["2026-10-27", "2026-11-07", "2026-09-30"];
+// 06/11's fever was taken late too: its raw reading is off the scale as
+// well, and isn't drawn.
+const GRAPH_LATE = ["2026-10-27", "2026-11-06", "2026-11-07", "2026-09-30"];
 const GRAPH_EARLY = ["2026-11-04"];
+// Beyond the axis's limit, 35.80–37.50: markers at its edges.
+const GRAPH_OFF_SCALE: Record<string, number> = {
+  "2026-08-28": 3560,
+  "2026-09-05": 3890,
+  "2026-11-06": 3840,
+};
 
 function graphDay(date: string): RangeDay {
   const known = GRAPH_STARTS.filter((s) => s <= date);
@@ -613,7 +622,7 @@ function graphDay(date: string): RangeDay {
   const tag = GRAPH_DISTURBED[date];
   const noise = (daysBetween("2026-01-01", date) * 37) % 11;
   const value =
-    date === "2026-09-05" ? 3890 : (cycleDay >= 16 ? 3668 : 3634) + noise * 2;
+    GRAPH_OFF_SCALE[date] ?? (cycleDay >= 16 ? 3668 : 3634) + noise * 2;
   const late = GRAPH_LATE.includes(date);
   const early = GRAPH_EARLY.includes(date);
   const reading = {

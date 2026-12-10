@@ -94,6 +94,12 @@ export function legendReading(fixedTime: string | null): string {
   return `Reading, adjusted to ${fixedTime ?? "your usual time"} when taken early or late`;
 }
 export const LEGEND_RING = "Disturbed reading. The line skips it";
+export const LEGEND_OFF_SCALE = "Reading off the scale, such as a fever";
+// The value written by an off-scale marker: a number only, like the
+// axis's labels (the column's label for screen readers has the unit).
+export function offScaleText(hundredths: number): string {
+  return formatTemperature(hundredths);
+}
 export const LEGEND_GHOST = "Raw reading, before the time adjustment";
 export const LEGEND_GAP = "No reading that day";
 export const LEGEND_START = "A cycle starts";

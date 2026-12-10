@@ -5,8 +5,9 @@
 // in its column, the line through the dots, start lines on a column's left
 // edge, today's shading on today's column, no labels overlapping, nothing
 // wider than the phone. Then the line's runs (AC-10, AC-13, E6, E18), the
-// raw readings and the legend (AC-15, AC-3), taps, the keyboard, and a
-// colour audit: every fill and stroke is one of the design's tokens.
+// raw readings and the legend (AC-15, AC-3), the markers for readings off
+// the scale, taps, the keyboard, and a colour audit: every fill and stroke
+// is one of the design's tokens.
 //
 //   node chart.mjs <folder for screenshots> [BASE]
 import { spawn } from "node:child_process";
@@ -167,6 +168,25 @@ const MEASURE = `(() => {
     dots = Math.max(dots, Math.abs(mid(d) - centre(d.dataset.dot)));
     dotAt.push([mid(d), box(d).top + box(d).height / 2]);
   }
+  // A reading off the scale: an arrowhead whose tip is on the plot's edge,
+  // where its run of the line ends. The plot's top is the columns' top;
+  // its bottom is 4 rows of 21px and a gap of 8px above their bottom.
+  const anyColumn = list[0];
+  const plotTop = anyColumn.top, plotBottom = anyColumn.bottom - 4 * 21 - 8;
+  const markers = [];
+  for (const g of root.querySelectorAll("[data-marker]")) {
+    const b = box(g.querySelector("path"));
+    const above = g.dataset.off === "above";
+    const tip = above ? b.top : b.bottom;
+    dots = Math.max(dots, Math.abs(mid(g.querySelector("path")) - centre(g.dataset.marker)));
+    dotAt.push([mid(g.querySelector("path")), tip]);
+    const text = g.querySelector("text");
+    const t = text && box(text);
+    markers.push({ date: g.dataset.marker, off: g.dataset.off, ring: g.dataset.ring !== undefined,
+      tipOff: Math.round(Math.abs(tip - (above ? plotTop : plotBottom)) * 100) / 100,
+      value: text ? text.textContent : null,
+      inside: !t || (t.top >= plotTop && t.bottom <= plotBottom) });
+  }
   const rows = {};
   for (const e of root.querySelectorAll("[data-row][data-date]")) {
     rows[e.dataset.row] = Math.max(rows[e.dataset.row] ?? 0, Math.abs(mid(e) - centre(e.dataset.date)));
@@ -198,7 +218,7 @@ const MEASURE = `(() => {
   return {
     columns: cols.size, cw: r(list[0].width), seams: r(seams),
     dots: r(dots), rows: Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, r(v)])),
-    runs: paths.length, vertices, offDot: r(offDot),
+    runs: paths.length, vertices, offDot: r(offDot), markers,
     starts: starts.map(r), today: t ? [r(t.left - tc.left), r(t.width - tc.width)] : null,
     overlaps, letters: [...svg.querySelectorAll("text")].filter((e) => /^[CMS]$/.test(e.textContent)).length,
     secretions: svg.querySelectorAll("[data-row=secretion]").length,
@@ -262,14 +282,32 @@ try {
       check(`${at}: no labels overlap, temperatures included`, m.overlaps.date === 0 && m.overlaps.day === 0 && m.overlaps.temperature === 0, JSON.stringify(m.overlaps));
       check(`${at}: a letter on each secretion mark at 17px a column or more, none below`, m.letters === (m.cw >= 17 ? m.secretions : 0), `${m.cw}px, ${m.letters} letters, ${m.secretions} marks`);
       check(`${at}: nothing wider than the phone`, m.scroll <= 0, `${m.scroll}px too wide`);
+      // Off the scale (35.80–37.50 at most): 06/11's fever at 38.40, and at
+      // 90 days 28/08 at 35.60 and 05/09's disturbed fever at 38.90 too.
+      // The value is written from 17px a column.
+      const offDates = n === 90 ? ["2026-08-28", "2026-09-05", "2026-11-06"] : ["2026-11-06"];
+      const wantOff = { "2026-08-28": ["below", false], "2026-09-05": ["above", true], "2026-11-06": ["above", false] };
+      check(`${at}: readings off the scale are markers, pointing out, tips on the plot's edge`,
+        JSON.stringify(m.markers.map((k) => k.date)) === JSON.stringify(offDates)
+          && m.markers.every((k) => k.off === wantOff[k.date][0] && k.ring === wantOff[k.date][1] && near(k.tipOff, 0.01)),
+        JSON.stringify(m.markers));
+      check(`${at}: …with no dot of their own`, await js(`${JSON.stringify(offDates)}.every((d) => !(${SECTION}).querySelector('[data-dot="' + d + '"]'))`));
+      check(`${at}: …their value written inside the plot at 17px a column or more, none below`,
+        m.markers.every((k) => (m.cw >= 17 ? k.value === "38.40" : k.value === null) && k.inside), `${m.cw}px, ${JSON.stringify(m.markers)}`);
+      const temps = await js(`[...(${SECTION}).querySelectorAll(".recharts-cartesian-axis-tick-value")].map((t) => t.textContent)`);
+      if (n === 14) {
+        // The fever stretches the axis only to its limit, 37.5: a label on
+        // every 0.1 still fits.
+        check(`${at}: the axis stops at 37.5, labelled every 0.1`, temps.join(" ") === "36.2 36.3 36.4 36.5 36.6 36.7 36.8 36.9 37.0 37.1 37.2 37.3 37.4 37.5", temps.join(" "));
+      }
       if (n === 90) {
         check(`${at}: three cycle starts, one on a day without an entry (E13)`, m.starts.length === 3
           && await js(`Boolean((${SECTION}).querySelector('[data-start="2026-09-17"]')) && !(${SECTION}).querySelector('[data-dot="2026-09-17"]')`));
         check(`${at}: day 1 always has its circle`, await js(`(${SECTION}).querySelectorAll("[data-row=day] circle").length`) === 3);
         check(`${at}: dots shrink to 2.6`, await dotRadius("2026-11-08") === 2.6, String(await dotRadius("2026-11-08")));
-        // The fever on 05/09 stretches the axis to 39.0: labels every 0.2.
-        const temps = await js(`[...(${SECTION}).querySelectorAll(".recharts-cartesian-axis-tick-value")].map((t) => t.textContent)`);
-        check(`${at}: the fever's axis is labelled every 0.2, 36.2 to 39.0`, temps.length === 15 && temps.includes("36.2") && temps.includes("39.0") && !temps.includes("36.3"), temps.join(" "));
+        // The fevers and the low reading take the axis to its limit,
+        // 35.80–37.50, and no further: labels every 0.2.
+        check(`${at}: the axis is at its limit, 35.8 to 37.5, labelled every 0.2`, temps.join(" ") === "35.8 36.0 36.2 36.4 36.6 36.8 37.0 37.2 37.4", temps.join(" "));
       }
       if (n === 14 && width === 390) {
         await shotInView("p-chart-14", CHART);
@@ -305,7 +343,9 @@ try {
   check("raw readings start hidden, and so does their legend row", (await ghosts()).length === 0 && !(await legendHasGhost()));
   await js(`[...(${SECTION}).querySelectorAll("label")].find((l) => l.textContent.trim() === "Show raw readings").click()`);
   await sleep(150);
-  check("the switch shows a raw reading for each adjusted day only (AC-3)", JSON.stringify(await ghosts()) === JSON.stringify(["2026-10-27", "2026-11-04", "2026-11-07"]), JSON.stringify(await ghosts()));
+  // 06/11 was taken late too, but its raw reading is off the scale: drawn
+  // at the edge, it would read as the marker.
+  check("the switch shows a raw reading for each adjusted day only (AC-3), none off the scale", JSON.stringify(await ghosts()) === JSON.stringify(["2026-10-27", "2026-11-04", "2026-11-07"]), JSON.stringify(await ghosts()));
   check("…and the legend gains its row", await legendHasGhost());
   check("a late reading's raw value is above its dot, an early one's below", await js(`(() => {
     const y = (sel) => { const b = (${SECTION}).querySelector(sel).getBoundingClientRect(); return b.top + b.height / 2; };
@@ -325,6 +365,14 @@ try {
   await key(" ", "Space", 32);
   check("End, then Space, opens the last day", await selected() === "2026-11-08", String(await selected()));
   check("the chart is one tab stop", await js(`(${SECTION}).querySelectorAll('[data-column][tabindex="0"]').length`) === 1);
+  // Pe'er's condition for the marker: its day can still be opened.
+  const markerWidth = () => js(`(${SECTION}).querySelector('[data-marker="2026-11-06"] path').getBBox().width`);
+  check("an unselected marker is as wide as its dot and 1px each side", await markerWidth() === 2 * (5.5 + 1), String(await markerWidth()));
+  await tap("2026-11-06", 0.02);
+  check("a tap on the fever's marker opens its day", await selected() === "2026-11-06", String(await selected()));
+  check("…which grows like a dot", await markerWidth() === 2 * (5.5 + 2 + 1), String(await markerWidth()));
+  check("…and tells a screen reader its real reading", await label("2026-11-06") === "06/11/2026: 38.40 °C", await label("2026-11-06"));
+  await shotInView("p-chart-fever", CHART);
   await showDays(90);
   await tap("2026-11-02", 0.4);
   check("at 90 days, a tap on a missing day opens the nearest reading", await selected() === "2026-11-01", String(await selected()));
@@ -352,6 +400,12 @@ try {
   check("milky and sticky are clearly different colours", apart >= 40, `${apart.toFixed(1)} apart: ${JSON.stringify(painted)}`);
   check("…and the legend's samples match the chart's", JSON.stringify(painted.legendMilky) === JSON.stringify(painted.milky)
     && JSON.stringify(painted.legendSticky) === JSON.stringify(painted.sticky), JSON.stringify(painted));
+  const markerPaint = await js(`(() => {
+    const paint = (e) => { const s = getComputedStyle(e); return [s.fill, s.stroke, s.strokeWidth]; };
+    return { chart: paint((${SECTION}).querySelector('[data-marker="2026-11-06"] path')), legend: paint((${LEGEND}).querySelector("[data-legend-marker]")) };
+  })()`);
+  check("the legend explains the off-scale marker, drawn as the chart draws it",
+    await js(`(${LEGEND}).innerText.includes("Reading off the scale, such as a fever")`) && JSON.stringify(markerPaint.chart) === JSON.stringify(markerPaint.legend), JSON.stringify(markerPaint));
   await shotInView("p-legend", LEGEND);
 } catch (error) {
   failed++;

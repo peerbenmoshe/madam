@@ -5,6 +5,7 @@ import {
   LEGEND_GAP,
   LEGEND_GHOST,
   LEGEND_MILKY,
+  LEGEND_OFF_SCALE,
   LEGEND_ON,
   LEGEND_RING,
   LEGEND_SPOTTING,
@@ -132,6 +133,29 @@ export function GraphLegend({ fixedTime, showRaw, onShowRaw }: Props) {
         }
       >
         {LEGEND_RING}
+      </Row>
+      <Row
+        sample={
+          <>
+            <line
+              x1={3}
+              x2={17}
+              y1={18}
+              y2={1}
+              className={LINE}
+              strokeWidth={2}
+            />
+            <path
+              data-legend-marker=""
+              d="M17,1 L23.5,13 L10.5,13 Z"
+              className="fill-accent stroke-berry"
+              strokeWidth={1.75}
+              strokeLinejoin="round"
+            />
+          </>
+        }
+      >
+        {LEGEND_OFF_SCALE}
       </Row>
       {showRaw && (
         <Row

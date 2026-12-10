@@ -157,6 +157,7 @@ button { cursor: pointer; }
 .c-dot { fill: var(--pink); stroke: var(--berry); stroke-width: 1.75; }
 .c-ring { fill: var(--sheet); stroke: var(--berry); stroke-width: 2; }
 .c-ghost { fill: var(--berry); fill-opacity: .38; }
+.c-offval { fill: var(--berry); stroke: var(--sheet); stroke-width: 3; paint-order: stroke; font: 700 10px var(--sans); font-variant-numeric: tabular-nums; }
 .c-ghostlink { stroke: var(--berry); stroke-opacity: .45; stroke-dasharray: 2 2; }
 .c-start { stroke: var(--ink); stroke-opacity: .7; stroke-dasharray: 4 3; }
 .c-startmark { fill: var(--pink); stroke: var(--ink); stroke-width: 1.5; }
@@ -651,6 +652,10 @@ details.more .inner { display: grid; gap: 24px; padding-top: 12px; }
       if (raw === null) { entries.delete(d); return; }
       entries.set(d, { raw, time, bleeding, sec, tags, notes, more: blankMore() });
     });
+    // Two readings off the scale (above 37.50), seen from 30 days: a fever
+    // tagged Illness (hollow), and one untagged (filled).
+    entries.set('2026-09-21', { raw: 38600, time: FIXED, bleeding: 'none', sec: null, tags: ['Illness'], notes: '', more: blankMore() });
+    entries.set('2026-10-12', { raw: 37620, time: FIXED, bleeding: 'none', sec: null, tags: [], notes: '', more: blankMore() });
   })();
 
   /* ---------------- derived on read ---------------- */
@@ -766,8 +771,12 @@ details.more .inner { display: grid; gap: 24px; padding-top: 12px; }
     const cx = i => L + cw * (i + 0.5);
     const rs = days.map(t => reading(entries.get(iso(t))));
     let lo = 3620, hi = 3700;
-    rs.forEach(r => { if (!r) return; [r.h, ...(state.showRaw ? [r.rawH] : [])].forEach(v => { lo = Math.min(lo, Math.floor((v - 4) / 10) * 10); hi = Math.max(hi, Math.ceil((v + 4) / 10) * 10); }); });
-    const y = v => T + (hi - v) / (hi - lo) * PH;
+    rs.forEach(r => { if (!r) return; [r.h, r.rawH].forEach(v => { lo = Math.min(lo, Math.floor((v - 4) / 10) * 10); hi = Math.max(hi, Math.ceil((v + 4) / 10) * 10); }); });
+    // At most 35.80–37.50: beyond it, a reading is a marker at the edge.
+    lo = Math.max(lo, 3580); hi = Math.min(hi, 3750);
+    const clamp = v => Math.min(Math.max(v, lo), hi);
+    const off = v => v > hi ? 1 : v < lo ? -1 : 0;
+    const y = v => T + (hi - clamp(v)) / (hi - lo) * PH;
     const k = cw >= 17 ? 1 : Math.ceil(19 / cw);
     let s = '';
 
@@ -777,10 +786,11 @@ details.more .inner { display: grid; gap: 24px; padding-top: 12px; }
       if (iso(t) === state.selected) s += `<rect x="${L + cw * i}" y="${T}" width="${cw}" height="${H - T}" class="c-sel"/>`;
     });
     // chart paper
+    const every = (hi - lo) / 10 * 16 > PH ? 20 : 10;
     for (let v = lo; v <= hi; v += 5) {
       const yy = y(v).toFixed(1);
       s += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" class="${v % 10 === 0 ? 'g-major' : 'g-minor'}"/>`;
-      if (v % 10 === 0) s += `<text x="${L - 7}" y="${yy}" class="ax" text-anchor="end" dominant-baseline="central">${(v / 100).toFixed(1)}</text>`;
+      if (v % every === 0) s += `<text x="${L - 7}" y="${yy}" class="ax" text-anchor="end" dominant-baseline="central">${(v / 100).toFixed(1)}</text>`;
     }
     s += `<text x="${L - 7}" y="${T - 10}" class="ax" text-anchor="end" dominant-baseline="central">°C</text>`;
     if (cw >= 7) for (let i = 0; i <= N; i++) { const xx = (L + cw * i).toFixed(1); s += `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${T + PH}" class="g-minor"/><line x1="${xx}" x2="${xx}" y1="${ST}" y2="${ST + ROW * 4}" class="g-minor"/>`; }
@@ -818,8 +828,17 @@ details.more .inner { display: grid; gap: 24px; padding-top: 12px; }
     const rad = cw >= 17 ? 5.5 : cw >= 9 ? 4 : 2.6;
     rs.forEach((r, i) => {
       if (!r) return;
-      if (state.showRaw && r.adjusted) s += `<line x1="${cx(i)}" x2="${cx(i)}" y1="${y(r.rawH)}" y2="${y(r.h)}" class="c-ghostlink"/><circle cx="${cx(i)}" cy="${y(r.rawH)}" r="${(rad * .62).toFixed(1)}" class="c-ghost"/>`;
-      s += `<circle cx="${cx(i)}" cy="${y(r.h)}" r="${iso(days[i]) === state.selected ? rad + 2 : rad}" class="${r.disturbed ? 'c-ring' : 'c-dot'}"/>`;
+      if (state.showRaw && r.adjusted && !off(r.rawH)) s += `<line x1="${cx(i)}" x2="${cx(i)}" y1="${y(r.rawH)}" y2="${y(r.h)}" class="c-ghostlink"/><circle cx="${cx(i)}" cy="${y(r.rawH)}" r="${(rad * .62).toFixed(1)}" class="c-ghost"/>`;
+      const rr = iso(days[i]) === state.selected ? rad + 2 : rad;
+      const o = off(r.h);
+      if (o) {
+        // Off the scale: an arrowhead inside the plot, tip on the edge, value inside it from 17px.
+        const tip = y(r.h), base = tip + o * (2 * rr + 1);
+        s += `<path d="M${cx(i)},${tip} L${cx(i) + rr + 1},${base} L${cx(i) - rr - 1},${base} Z" stroke-linejoin="round" class="${r.disturbed ? 'c-ring' : 'c-dot'}"/>`;
+        if (cw >= 17) s += `<text x="${cx(i)}" y="${base + o * 9}" class="c-offval" text-anchor="middle" dominant-baseline="central">${temp(r.h)}</text>`;
+        return;
+      }
+      s += `<circle cx="${cx(i)}" cy="${y(r.h)}" r="${rr}" class="${r.disturbed ? 'c-ring' : 'c-dot'}"/>`;
     });
 
     // tap targets: one full-height column per day
@@ -850,6 +869,7 @@ details.more .inner { display: grid; gap: 24px; padding-top: 12px; }
     const m = {
       dot: `<line x1="2" x2="32" y1="10" y2="10" class="c-line"/><circle cx="17" cy="10" r="5.5" class="c-dot"/>`,
       ring: `<line x1="2" x2="32" y1="14" y2="6" class="c-line"/><circle cx="17" cy="4" r="5.5" class="c-ring"/>`,
+      off: `<line x1="3" x2="17" y1="18" y2="1" class="c-line"/><path d="M17,1 L23.5,13 L10.5,13 Z" stroke-linejoin="round" class="c-dot"/>`,
       ghost: `<line x1="17" x2="17" y1="4" y2="15" class="c-ghostlink"/><circle cx="17" cy="15" r="3.4" class="c-ghost"/><circle cx="17" cy="4" r="5" class="c-dot"/>`,
       gap: `<line x1="2" x2="11" y1="10" y2="10" class="c-line"/><circle cx="11" cy="10" r="4" class="c-dot"/><line x1="23" x2="32" y1="10" y2="10" class="c-line"/><circle cx="23" cy="10" r="4" class="c-dot"/>`,
       start: `<line x1="17" x2="17" y1="4" y2="20" class="c-start"/><circle cx="17" cy="4" r="4.5" class="c-startmark"/>`,
@@ -867,6 +887,7 @@ details.more .inner { display: grid; gap: 24px; padding-top: 12px; }
       <h2>On the graph</h2>
       ${row('dot', 'Reading, adjusted to 07:00 when taken early or late')}
       ${row('ring', 'Disturbed reading. The line skips it')}
+      ${row('off', 'Reading off the scale, such as a fever')}
       ${state.showRaw ? row('ghost', 'Raw reading, before the time adjustment') : ''}
       ${row('gap', 'No reading that day')}
       ${row('start', 'A cycle starts')}

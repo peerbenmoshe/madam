@@ -180,6 +180,8 @@ export type Density = {
   every: number;
   // The secretion row's C, M and S.
   letters: boolean;
+  // An off-scale marker's value, written by it.
+  values: boolean;
   // The column lines on the chart paper.
   columnLines: boolean;
   // Radii in pixels: a reading's dot, and a raw reading's ghost. The
@@ -197,6 +199,7 @@ export function density(columnWidth: number): Density {
   return {
     every: full ? 1 : Math.ceil(LABEL_SPACING / columnWidth),
     letters: full,
+    values: full,
     columnLines: columnWidth >= 7,
     dot,
     ghost: Math.round(dot * 0.62 * 100) / 100,
@@ -275,18 +278,22 @@ export function dayForColumn(
 // line every `step` and a fine one every half step.
 export type Axis = { lo: number; hi: number; step: number };
 
-// At least 36.20–37.00 °C, as on her paper chart. In °F, 97.2–98.6 in
-// steps of 0.2 is an assumption until Slice 9 lets anyone choose °F.
+// At least 36.20–37.00 °C, as on her paper chart, and at most
+// 35.80–37.50 (Pe'er, 7 December 2026: a fever stretched the axis and
+// squeezed the normal range, where the shift is read). In °F, 97.2–98.6
+// in steps of 0.2, and at most 96.4–99.6 (35.8 and 37.5 °C rounded
+// outward), are assumptions until Slice 9 lets anyone choose °F.
 const AXES = {
-  celsius: { lo: 3620, hi: 3700, step: 10, margin: 4 },
-  fahrenheit: { lo: 9720, hi: 9860, step: 20, margin: 7 },
+  celsius: { lo: 3620, hi: 3700, step: 10, margin: 4, most: [3580, 3750] },
+  fahrenheit: { lo: 9720, hi: 9860, step: 20, margin: 7, most: [9640, 9960] },
 } as const;
 
 // axisFor grows the axis a step at a time until every value in the window
-// fits, with a small margin so no dot sits on the edge. Raw readings count
-// even while hidden, so showing them never moves the axis (AC-15).
+// fits, with a small margin so no dot sits on the edge, up to its limit.
+// Raw readings count even while hidden, so showing them never moves the
+// axis (AC-15). A value beyond the limit is off the scale (offScale).
 export function axisFor(days: readonly RangeDay[], unit: Range["unit"]): Axis {
-  const { step, margin } = AXES[unit];
+  const { step, margin, most } = AXES[unit];
   let lo: number = AXES[unit].lo;
   let hi: number = AXES[unit].hi;
   for (const day of days) {
@@ -299,7 +306,26 @@ export function axisFor(days: readonly RangeDay[], unit: Range["unit"]): Axis {
       hi = Math.max(hi, Math.ceil((v + margin) / step) * step);
     }
   }
-  return { lo, hi, step };
+  return { lo: Math.max(lo, most[0]), hi: Math.min(hi, most[1]), step };
+}
+
+// offScale says whether a value lies outside the axis: then the chart
+// draws a marker at that edge in place of a dot (docs/design-brief.md
+// §6.1). A value on the edge itself is on the scale.
+export function offScale(value: number, axis: Axis): "above" | "below" | null {
+  if (value > axis.hi) {
+    return "above";
+  }
+  if (value < axis.lo) {
+    return "below";
+  }
+  return null;
+}
+
+// onScale is where a value is drawn: clamped to the axis, so the line
+// runs to an off-scale marker's tip.
+export function onScale(value: number, axis: Axis): number {
+  return Math.min(Math.max(value, axis.lo), axis.hi);
 }
 
 // The room each temperature label needs, in pixels, for 11px text.
