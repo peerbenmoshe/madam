@@ -2100,7 +2100,7 @@ each recorded in this section.
 **The image** (`Dockerfile`, at the repository root so 0e can add a frontend
 stage). Two stages:
 
-- Build: `golang:1.27.3-trixie`, an exact patch tag like the rest of the
+- Build: `golang:1.27.4-trixie`, an exact patch tag like the rest of the
   toolchain. The binary is static (`CGO_ENABLED=0`), with `-trimpath` and
   `-ldflags="-s -w"`.
 - Runtime: `gcr.io/distroless/static-debian13:nonroot`. It has no shell and no
@@ -2113,7 +2113,7 @@ stage). Two stages:
   (`94d9daf` added the `web` package and chi's compressor, +52 KB; `990685a`
   the embedded frontend, +72 KB). Still distroless, user 65532.
 - *Added in 0e:* a third stage comes first, `frontend`, on
-  `node:26.13.0-trixie-slim` (the version in `.nvmrc`; Debian, because the
+  `node:26.14.0-trixie-slim` (the version in `.nvmrc`; Debian, because the
   lockfile's native packages are the glibc ones). It runs `npm ci`, then the
   type check and `vite build`, and the Go stage copies its `dist/` into
   `internal/web/assets/`. Nothing else from it reaches the runtime image.
@@ -2741,7 +2741,7 @@ packages and 175 installed (`frontend/package.json`).
 
 | Decision | Choice | Why | Rejected |
 |---|---|---|---|
-| Pinning Node | `.nvmrc` (read by nvm and by CI's `setup-node`) and the Dockerfile's exact `node:26.13.0-trixie-slim`. CI fails if they differ; `make check-node` refuses any other local Node | The laptop, CI and the image run the same Node, which is stricter than Go, where CI takes the newest 1.27.x. Dependabot updates the Dockerfile but not `.nvmrc`, so the failing check is the reminder to update both | A Docker `ARG` from `.nvmrc` (Dependabot can't see it); `engines` + `engine-strict` (a third copy); corepack (no longer shipped since Node 25) |
+| Pinning Node | `.nvmrc` (read by nvm and by CI's `setup-node`) and the Dockerfile's exact `node:26.14.0-trixie-slim`. CI fails if they differ; `make check-node` refuses any other local Node | The laptop, CI and the image run the same Node, which is stricter than Go, where CI takes the newest 1.27.x. Dependabot updates the Dockerfile but not `.nvmrc`, so the failing check is the reminder to update both | A Docker `ARG` from `.nvmrc` (Dependabot can't see it); `engines` + `engine-strict` (a third copy); corepack (no longer shipped since Node 25) |
 | Packages | npm with `package-lock.json` and `npm ci`; `frontend/.npmrc` sets `save-exact` and `ignore-scripts` | Nothing extra to install or pin. No package runs code on install, the usual route of npm worms. Verified: install and build need no scripts | pnpm (one more tool to pin), Yarn |
 | TypeScript | 6.0.3, not 7.0.2 (`latest`) | typescript-eslint, canary included, requires `typescript <6.1.0`, and its TS 7 issue is open. Vite's template has moved to TS 7 with oxlint; that would lose type-aware lint. Dependabot holds TS majors back | TS 7 + oxlint, which would also contradict §12 |
 | Lint and format | ESLint flat config: `@eslint/js` recommended, typescript-eslint `recommendedTypeChecked`, react-hooks recommended; Prettier with defaults | Type-aware rules catch bugs the compiler doesn't. A missing `void` on a promise was flagged as `no-floating-promises` (tried on purpose) | `eslint-plugin-react-refresh`, `globals`, `eslint-config-prettier`, `prettier-plugin-tailwindcss`: each optional, none needed |
