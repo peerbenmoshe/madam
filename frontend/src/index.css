@@ -84,3 +84,30 @@
     }
   }
 }
+
+/*
+ * Scroll shadows, the mock's .sheet-scroll (design-brief.md §6.2): a soft
+ * shadow at an edge only while there is more to scroll that way. Two
+ * surface-coloured covers move with the content (`local`) and hide the two
+ * shadows (`scroll`, fixed to the box) when the content reaches that end.
+ * Backgrounds only, so no script and nothing the CSP minds.
+ */
+@utility scroll-shadows {
+  background:
+    linear-gradient(var(--color-surface) 40%, transparent) top / 100% 28px
+      no-repeat local,
+    linear-gradient(transparent, var(--color-surface) 60%) bottom / 100% 28px
+      no-repeat local,
+    radial-gradient(
+        farthest-side at 50% 0,
+        color-mix(in srgb, var(--color-ink) 20%, transparent),
+        transparent
+      )
+      top / 100% 10px no-repeat scroll,
+    radial-gradient(
+        farthest-side at 50% 100%,
+        color-mix(in srgb, var(--color-ink) 20%, transparent),
+        transparent
+      )
+      bottom / 100% 10px no-repeat scroll;
+}

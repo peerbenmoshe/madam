@@ -3148,6 +3148,28 @@ range always writes both ends. A popup day outside the window is dropped.
 - The header ("Cycle 4, day 8.") reads `GET /api/days/{today}` and words it
   with `cycleLine`. The window can be paged away from today.
 
+*As built (Slice 6, PR 9): the popup.*
+- **It is the browser's own `<dialog>`, opened with `showModal()`.** The
+  page behind it is inert, so Tab stays inside and screen readers know it
+  is modal, without a focus trap of our own. The dialog is the scrim and
+  the sheet is inside it. It never closes itself: its `cancel` (Escape,
+  and a phone's Back where the browser sends it there) asks the page,
+  which goes back in the history.
+- **Opening pushes the address with the same `fromGraph` state as "Show
+  day",** so Close is `leave()`: back when it was opened here, otherwise a
+  replace without `day`. Stepping and paging replace, keeping that state.
+- **Closing after a step paged the graph keeps the paged window,** by
+  correcting the address as Back arrives. That correction must run before
+  React reads the address, and the order was measured, not assumed: for a
+  Back the browser makes, React renders between one `popstate` listener
+  and the next (microtasks run between them). A listener added by the page
+  ran too late: the old window was rendered and read once. So `router.ts`
+  adds one listener when it loads, before any screen subscribes, and runs
+  the corrections from it (`onBrowserMove`).
+- **`touch-action: pan-y` isn't inherited.** On the sheet alone, a swipe
+  that started over the scrolling details went to the browser and never
+  reached the page (`graph.mjs`, with real touch events).
+
 **The X axis is a band, not points.** The spike drew each day at a point,
 with padding at the ends. The mock draws columns (`cx = L + cw·(i + ½)`):
 today's shading, the cycle-start line at a column's left edge and the

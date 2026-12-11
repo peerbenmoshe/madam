@@ -246,15 +246,37 @@ try {
   await S("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await S("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 
+  // ---- the day popup shows what the real server sent ----
+  const popupText = () => js(`document.querySelector("dialog[open]")?.innerText ?? ""`);
+  const raw1 = "36.60 °C";
+  await tapDay(at(-1));
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup");
+  check("a tap opens the popup on that day, in the address", (await address()) === `/?day=${at(-1)}`, await address());
+  check("…with the server's adjusted value, and the estimate from her own time",
+    (await js(`document.querySelector("[data-popup-value]")?.textContent`)) === `${(r1.value / 100).toFixed(2)}°C` && (await popupText()).includes(`Estimate. Adjusted from ${raw1} to your usual time, ${fixed}.`),
+    await popupText());
+  check("…Measured, At and the 45 min late flag", (await popupText()).includes(`Measured\n${raw1}`) && (await popupText()).includes(`At\n${later(fixed, 45)}`) && (await popupText()).includes("Timing\n45 min late"), await popupText());
+  for (let i = 0; i < 2; i++) {
+    await js(`document.querySelector('dialog button[aria-label="Previous day"]').click()`);
+    await sleep(200);
+  }
+  check("‹ twice: the entry without a temperature, its secretion kept",
+    (await address()) === `/?day=${at(-3)}` && (await popupText()).includes("No temperature on this day.") && (await popupText()).includes("Secretion\nSticky"), await popupText());
+
   // ---- a start saved on the day screen renumbers the graph ----
-  await tapDay(at(-4));
+  await js(`document.querySelector('dialog button[aria-label="Previous day"]').click()`);
+  await sleep(200);
+  await click("Show day");
   await waitFor(`location.pathname === "/day/${at(-4)}" && document.querySelector('input[role="switch"]')`, "the day screen");
-  check("a tap opens that day", (await path()) === `/day/${at(-4)}`, await path());
+  check("\"Show day\" opens that day", (await path()) === `/day/${at(-4)}`, await path());
   await js(`${theSwitch}.click()`);
   await sleep(150);
   await click("Save entry");
-  await waitFor(`location.pathname === "/" && document.querySelectorAll("[data-column]").length === 14 && document.querySelector('[data-start="${at(-4)}"]')`, "the graph with the new start");
-  check("saved: back on the graph", (await address()) === "/", await address());
+  await waitFor(`location.pathname === "/" && document.querySelectorAll("[data-column]").length === 14 && document.querySelector('[data-start="${at(-4)}"]') && document.querySelector("dialog[open]")`, "the graph with the new start");
+  check("saved: back on the graph, the popup open on the day", (await address()) === `/?day=${at(-4)}`, await address());
+  check("…which says the cycle starts there", /Cycle \d+ starts on this day\./.test(await popupText()) && (await popupText()).includes(", day 1"), await popupText());
+  await click("Close");
+  check("Close: the plain graph", (await address()) === "/" && !(await js(`Boolean(document.querySelector("dialog[open]"))`)), await address());
   check("…which draws the new start", await js(`Boolean(document.querySelector('[data-start="${at(-4)}"]'))`));
   check("…and renumbers the days after it: 1 to 5", q([await dayRow(at(-4)), await dayRow(at(-3)), await dayRow(at(-1)), await dayRow(today)]) === q(["1", "2", "4", "5"]),
     q([await dayRow(at(-4)), await dayRow(at(-3)), await dayRow(at(-1)), await dayRow(today)]));

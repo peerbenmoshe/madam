@@ -59,6 +59,34 @@ export function navigate(
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+// Corrections to an address the browser moves to (Back, Forward), made
+// before any screen hears of it. Listeners run in the order they were
+// added, and this one is added when the module loads, before any screen
+// subscribes (usePath, useSearch). Order matters: for a move the browser
+// makes, React renders between one listener and the next.
+const corrections = new Set<() => void>();
+window.addEventListener("popstate", () => {
+  for (const correct of corrections) correct();
+});
+
+// onBrowserMove runs `correct` first on every move; it returns the way to
+// stop. The graph uses it so that closing the popup, which goes back,
+// stays on the window the popup paged to.
+export function onBrowserMove(correct: () => void): () => void {
+  corrections.add(correct);
+  return () => {
+    corrections.delete(correct);
+  };
+}
+
+// correctAddress replaces the current address, from a correction: nothing
+// is announced, and the entry keeps its state.
+export function correctAddress(path: string) {
+  if (path !== currentAddress()) {
+    window.history.replaceState(window.history.state, "", path);
+  }
+}
+
 // cameFromGraph: this entry was opened from the graph.
 export function cameFromGraph(): boolean {
   return (window.history.state as EntryState)?.fromGraph === true;

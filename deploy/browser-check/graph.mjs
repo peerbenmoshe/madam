@@ -151,6 +151,7 @@ const NOT_ONBOARDED = { ...ONBOARDED, onboarded_at: null };
 const apiError = (code, field) => ({ error: { code, ...(field ? { field } : {}), message: "a message for developers, never shown" } });
 let meReply = { status: 200, body: ONBOARDED };
 let rangeReply = null; // { status, body } or "offline": in place of the range
+let rangeDelay = 0; // milliseconds before the range is answered
 
 // Dates as the page writes them, counted in whole days through UTC.
 const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -159,9 +160,9 @@ const dmy = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 // Her 100 days, set once the device's today is known: an entry on most
 // days (every ninth missing), four cycle starts, yesterday measured 45
-// minutes late, a disturbed reading five days ago, and an entry without a
-// temperature three days ago. Today has no entry until the day screen
-// saves one.
+// minutes late with two lines of notes, a disturbed reading five days
+// ago, an entry without a temperature three days ago, and none six days
+// ago. Today has no entry until the day screen saves one.
 let TODAY, FIRST, STARTS;
 let savedToday = null; // the entry PUT for today
 let noEntries = false; // a new account: not a single entry yet
@@ -191,7 +192,7 @@ function rangeDay(date) {
   return { ...base, entry: {
     reading: date === addDays(TODAY, -3) ? null : { raw: late ? value + 7 : value, value, measured_at: late ? "07:45" : "07:00", adjusted: late, timing: late ? "late" : null, minutes_off: late ? 45 : null },
     disturbed, disturbances: disturbed ? ["alcohol"] : [], bleeding: day >= 1 && day <= 4 ? "bleeding" : "none",
-    secretion_category: day >= 12 && day <= 13 ? "milky" : day >= 9 && day <= 11 ? "sticky" : null, notes: null } };
+    secretion_category: day >= 12 && day <= 13 ? "milky" : day >= 9 && day <= 11 ? "sticky" : null, notes: late ? "Slept badly.\nWoke at 5." : null } };
 }
 const blankEntry = (changes = {}) => ({
   temperature: null, measured_at: null, bleeding: "none", secretion_category: null, sensation: null,
@@ -223,7 +224,7 @@ ws.addEventListener("message", (m) => {
     ranges.push({ from, to });
     const days = [];
     for (let d = from; d <= to; d = addDays(d, 1)) days.push(rangeDay(d));
-    reply = rangeReply ?? { status: 200, body: { from, to, unit: "celsius", first_entry: noEntries ? null : FIRST, days } };
+    reply = rangeReply ?? { status: 200, delay: rangeDelay, body: { from, to, unit: "celsius", first_entry: noEntries ? null : FIRST, days } };
   } else {
     const date = url.pathname.split("/")[3];
     dayRequests.push({ method: request.method, date });
@@ -395,23 +396,172 @@ try {
   await js(`[...document.querySelectorAll("label")].find((l) => l.textContent.trim() === "Show raw readings").click()`);
   await key("Escape", "Escape", 27);
 
-  // ---- a tap opens the day, and Back returns to the same graph ----
-  const readsBefore = ranges.length;
-  await tapDay(addDays(TODAY, -2));
-  await settle("the day");
-  check("a tap opens that day's own screen", (await path()) === `/day/${addDays(TODAY, -2)}`, await path());
-  await click("Back");
-  await waitFor(HOME_GRAPH, "the graph");
+  // ---- the day popup (design-brief.md §6.2): read-only, in the address ----
+  const fmt = (h) => (h / 100).toFixed(2);
+  const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const longDate = (iso) => `${WEEKDAYS[new Date(iso + "T00:00:00Z").getUTCDay()]} ${dmy(iso)}`;
+  const popupOpen = () => js(`Boolean(document.querySelector("dialog[open]"))`);
+  const popupTitle = () => js(`document.querySelector("dialog h2")?.textContent ?? null`);
+  const popupText = () => js(`document.querySelector("dialog")?.innerText ?? ""`);
+  const popupHas = async (s) => (await popupText()).includes(s);
+  // The sheet's box, and where its two arrows and its buttons are: none
+  // of them may move while stepping.
+  const frame = () => js(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.top, b.height].map((n) => Math.round(n * 10) / 10).join(","); };
+    const d = document.querySelector("dialog"); return [r(d.firstElementChild), r(d.querySelector('[aria-label="Previous day"]')), r(d.querySelector('[aria-label="Next day"]')),
+      ...[...d.querySelectorAll("button")].filter((b) => !b.getAttribute("aria-label")).map(r)].join(" | "); })()`);
+  const pressInPopup = async (label) => { await js(`document.querySelector('dialog button[aria-label=${q(label)}]').click()`); await sleep(200); };
+  const popupDisabled = (label) => js(`document.querySelector('dialog button[aria-label=${q(label)}]')?.disabled ?? "no button"`);
+  // A finger swiping sideways across the sheet, as a phone sends it.
+  async function swipe(dx) {
+    const at = await js(`(() => { const b = document.querySelector("dialog > div").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height * 0.6 }; })()`);
+    await S("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
+    for (let i = 1; i <= 6; i++) await S("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x + (dx * i) / 6, y: at.y + i }] });
+    await S("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(250);
+  }
+  const Y1 = addDays(TODAY, -1);
+  const y1 = valueOf(Y1);
+
+  await goto("/?days=7");
   await loaded(7);
-  check("Back returns to the same address", (await address()) === "/?days=7", await address());
+  const depthBefore = await js("history.length");
+  await tapDay(Y1);
+  check("a tap opens the popup on that day", (await popupOpen()) && (await popupTitle()) === longDate(Y1), await popupTitle());
+  check("…its day in the address, pushed (Back will close it)", (await address()) === `/?days=7&day=${Y1}` && (await js("history.length")) === depthBefore + 1, `${await address()} ${await js("history.length")}`);
+  check("…a modal: the page behind is inert, and the focus is in it", await js(`document.querySelector("dialog").matches(":modal") && document.querySelector("dialog").contains(document.activeElement)`));
+  check("…the column is shaded as selected", (await js(`document.querySelector("[data-selected]")?.dataset.selected`)) === Y1);
+  check("…the cycle line under the date", await popupHas("Cycle 4, day 14"), await popupText());
+  check("…the adjusted value, large, with its unit", (await js(`document.querySelector("[data-popup-value]")?.textContent`)) === `${fmt(y1)}°C`, await js(`document.querySelector("[data-popup-value]")?.textContent`));
+  check("…the estimate line", await popupHas(`Estimate. Adjusted from ${fmt(y1 + 7)} °C to your usual time, 07:00.`), await popupText());
+  check("…Measured, At, and the 45 min late flag", (await popupHas(`Measured\n${fmt(y1 + 7)} °C`)) && (await popupHas("At\n07:45")) && (await popupHas("Timing\n45 min late")), await popupText());
+  check("…Bleeding and Secretion", (await popupHas("Bleeding\nNone")) && !(await popupHas("Secretion\n")), await popupText());
+  check("…the notes, with their line break", (await popupHas("Notes")) && (await popupHas("Slept badly.\nWoke at 5.")), await popupText());
+  check("…nothing to type into: it only shows", (await js(`document.querySelectorAll("dialog input, dialog textarea, dialog select").length`)) === 0);
+  check("…\"Show day\" and \"Close\"", (await hasButton("Show day")) && (await hasButton("Close")));
+  check("…› on, since yesterday isn't today", (await popupDisabled("Next day")) === false);
+  await screen("p-popup");
+  const still = await frame();
+
+  await pressInPopup("Previous day");
+  const Y2 = addDays(TODAY, -2);
+  check("‹ steps one day back, replacing the address", (await popupTitle()) === longDate(Y2) && (await address()) === `/?days=7&day=${Y2}` && (await js("history.length")) === depthBefore + 1, `${await popupTitle()} ${await address()}`);
+  check("…and a reading on time has no Timing row", (await popupHas(`At\n07:00`)) && !(await popupHas("Timing")) && !(await popupHas("Estimate.")), await popupText());
+  check("…secretion when there is one", await popupHas("Secretion\nMilky"), await popupText());
+  check("…and the selected column follows", (await js(`document.querySelector("[data-selected]")?.dataset.selected`)) === Y2);
+  check("…and nothing moved", (await frame()) === still, `${still}  then  ${await frame()}`);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  check("← steps too: an entry without a temperature", (await popupTitle()) === longDate(addDays(TODAY, -3)) && (await popupHas("No temperature on this day.")) && (await hasButton("Show day")), await popupText());
+  check("…its secretion still shown, and nothing moved", (await popupHas("Secretion\nMilky")) && (await frame()) === still, `${await frame()}`);
+  await S("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await swipe(100);
+  check("a swipe to the right steps back", (await popupTitle()) === longDate(addDays(TODAY, -4)), await popupTitle());
+  await swipe(100);
+  check("…to the disturbed day: its tag, and why the line skips it", (await popupTitle()) === longDate(addDays(TODAY, -5)) && (await popupHas("Alcohol")) && (await popupHas("Disturbed, so the line skips this reading.")), await popupText());
+  await screen("p-popup-disturbed");
+  await swipe(-100);
+  check("a swipe to the left steps forward", (await popupTitle()) === longDate(addDays(TODAY, -4)), await popupTitle());
+  await swipe(40);
+  check("…and a short one does nothing", (await popupTitle()) === longDate(addDays(TODAY, -4)), await popupTitle());
+  await S("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  check("a day without an entry: said so, with \"Add entry\"", (await popupTitle()) === longDate(addDays(TODAY, -6)) && (await popupHas("Nothing logged on this day.")) && (await hasButton("Add entry")) && !(await hasButton("Show day")), await popupText());
+  check("…the details empty, and nothing moved", (await js(`document.querySelectorAll("dialog dl").length`)) === 0 && (await frame()) === still, await frame());
+  await screen("p-popup-empty");
+
+  // Past the window's start: the graph pages, and the popup waits for it.
+  rangeDelay = 1500;
+  const readsPaging = ranges.length;
+  await key("ArrowLeft", "ArrowLeft", 37);
+  const Y7 = addDays(TODAY, -7);
+  check("a step past the graph's edge pages the graph by its length", (await address()) === `/?days=7&to=${Y7}&day=${Y7}` && lastRange().to === Y7 && ranges.length === readsPaging + 1, `${await address()} ${q(lastRange())}`);
+  check("…while it is read, the popup waits, at the same height", (await popupTitle()) === longDate(Y7) && (await popupHas("Loading…")) && (await js(`[...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Show day")?.disabled`)) === true && (await frame()) === still, `${await frame()} ${await popupText()}`);
+  await screen("p-popup-waiting");
+  rangeDelay = 0;
+  await waitFor(`!document.querySelector("dialog").innerText.includes("Loading…")`, "the paged window");
+  await loaded(7);
+  check("…then shows the day", await popupHas("Cycle 4, day 8"), await popupText());
+  await click("Close");
+  check("Close closes it, and the graph stays on the window it paged to", !(await popupOpen()) && (await address()) === `/?days=7&to=${Y7}`, await address());
+  check("…the old window was never read again", ranges.every((r, i) => i < readsPaging + 1 || r.to === Y7), q(ranges.slice(readsPaging)));
+  check("…and the focus is back on the day's column", (await js(`document.activeElement?.dataset?.date`)) === Y7, await js(`document.activeElement?.outerHTML.slice(0, 80)`));
+
+  // The other ways out.
+  await goto("/?days=7");
+  await loaded(7);
+  await tapDay(Y2);
+  await key("Escape", "Escape", 27);
+  check("Escape closes it, back to the plain graph", !(await popupOpen()) && (await address()) === "/?days=7", await address());
+  await tapDay(Y2);
+  await S("Input.dispatchMouseEvent", { type: "mousePressed", x: 195, y: 40, button: "left", clickCount: 1 });
+  await S("Input.dispatchMouseEvent", { type: "mouseReleased", x: 195, y: 40, button: "left", clickCount: 1 });
+  await sleep(200);
+  check("a tap on the dimmed page above closes it", !(await popupOpen()) && (await address()) === "/?days=7", await address());
+  await tapDay(Y2);
+  await js("history.back()");
+  await sleep(200);
+  check("the phone's Back closes it", !(await popupOpen()) && (await address()) === "/?days=7", await address());
+  // The keyboard: the chart is one stop, and Enter opens the focused day.
+  await js(`document.querySelector('[data-column][data-date="${Y2}"]').focus()`);
+  await key("Enter", "Enter", 13);
+  check("Enter on a column opens it", (await popupOpen()) && (await popupTitle()) === longDate(Y2), await popupTitle());
+  for (let i = 0; i < 6; i++) await key("Tab", "Tab", 9);
+  check("…and Tab stays inside it", await js(`document.querySelector("dialog").contains(document.activeElement)`), await js(`document.activeElement?.outerHTML.slice(0, 80)`));
+  await key("Escape", "Escape", 27);
+
+  // "Show day" opens the day screen; its Back returns to the popup.
+  const readsBefore = ranges.length;
+  await tapDay(Y2);
+  await click("Show day");
+  await settle("the day");
+  check("\"Show day\" opens that day's own screen", (await path()) === `/day/${Y2}`, await path());
+  await click("Back");
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup again");
+  await loaded(7);
+  check("Back returns to the same address, popup open on the day", (await address()) === `/?days=7&day=${Y2}` && (await popupTitle()) === longDate(Y2), `${await address()} ${await popupTitle()}`);
   check("…and the graph is read again", ranges.length === readsBefore + 1, `${ranges.length - readsBefore} reads`);
-  await tapDay(addDays(TODAY, -2));
+  await click("Show day");
   await settle("the day");
   await js("history.back()");
-  await waitFor(HOME_GRAPH, "the graph");
-  check("the browser's own Back does the same", (await address()) === "/?days=7", await address());
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup again");
+  check("the browser's own Back does the same", (await address()) === `/?days=7&day=${Y2}`, await address());
+  await click("Close");
+  check("…and Close then still goes back to the plain graph", !(await popupOpen()) && (await address()) === "/?days=7", await address());
+
+  // The ends: › off on today, ‹ off on her first entry.
+  await tapDay(TODAY);
+  check("on today: › is off, and \"Add entry\"", (await popupDisabled("Next day")) === true && (await hasButton("Add entry")), await popupText());
+  await key("ArrowRight", "ArrowRight", 39);
+  check("…and → does nothing", (await popupTitle()) === longDate(TODAY) && (await address()) === `/?days=7&day=${TODAY}`, await address());
+  await click("Add entry");
+  await settle("today");
+  check("\"Add entry\" opens the day screen", (await path()) === `/day/${TODAY}`, await path());
+  await click("Back");
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup again");
+  await click("Close");
+  // Typed: no history under it, so Close stays on the page.
+  const typedDepth = await js("history.length");
+  await goto(`/?days=7&to=${addDays(FIRST, 6)}&day=${FIRST}`);
+  await waitFor(`document.querySelector("dialog[open]")`, "the typed popup");
+  await loaded(7);
+  check("a typed address opens the popup on its day", (await popupTitle()) === longDate(FIRST), await popupTitle());
+  check("…on her first entry, ‹ is off", (await popupDisabled("Previous day")) === true && (await popupDisabled("Next day")) === false);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  check("…and ← does nothing", (await popupTitle()) === longDate(FIRST), await popupTitle());
+  const START4 = STARTS[3];
+  await goto(`/?days=7&to=${addDays(START4, 3)}&day=${START4}`);
+  await waitFor(`document.querySelector("dialog[open]")`, "the start day");
+  await loaded(7);
+  check("a start day says so, under the date", await popupHas("Cycle 4 starts on this day."), await popupText());
+  await sleep(400); // the sheet's rise, 0.2s
+  await screen("p-popup-start");
+  const depthTyped = await js("history.length");
+  await click("Close");
+  check("Close on a typed address replaces it: the graph, nothing to go back to", !(await popupOpen()) && (await address()) === `/?days=7&to=${addDays(START4, 3)}` && (await js("history.length")) === depthTyped && (await onHome()), `${await address()} ${await js("history.length")} (${typedDepth})`);
 
   // ---- today's entry, saved, then back ----
+  await goto("/?days=7");
+  await loaded(7);
   await click("Add today's entry");
   await settle("today");
   check("\"Add today's entry\" opens today", (await path()) === `/day/${TODAY}`, await path());
@@ -480,6 +630,16 @@ try {
   // Only the screen, scrolled to the chart: a whole-page capture squeezes
   // the chart (tech-stack.md §8).
   await screen("p-graph-360");
+  await preset("90");
+  await loaded(90);
+  await tapDay(addDays(TODAY, -1));
+  check("at 360px the popup is 440px tall, its least, and as wide as the phone", (await js(`(() => { const b = document.querySelector("dialog > div").getBoundingClientRect(); return [Math.round(b.height), Math.round(b.width), Math.round(b.bottom)].join(","); })()`)) === "440,360,780",
+    await js(`JSON.stringify(document.querySelector("dialog > div").getBoundingClientRect())`));
+  check("…and the longest weekday's date fits on one line between the arrows", (await popupTitle()).startsWith("Wednesday") && (await js(`(() => { const h = document.querySelector("dialog h2"); return h.scrollWidth <= h.clientWidth && h.getClientRects().length === 1 && h.getBoundingClientRect().height < 30; })()`)),
+    await js(`(() => { const h = document.querySelector("dialog h2"); return [h.scrollWidth, h.clientWidth, h.getBoundingClientRect().height].join(","); })()`));
+  check("…the details' values clear of the scrollbar, lined up with Close", await js(`(() => { const d = document.querySelector("dialog dd").getBoundingClientRect(), c = [...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Close").getBoundingClientRect(), s = document.querySelector("dialog dl").parentElement;
+    return Math.abs(d.right - c.right) < 0.5 && s.getBoundingClientRect().right - d.right >= 10; })()`), await js(`JSON.stringify(document.querySelector("dialog dd").getBoundingClientRect())`));
+  await screen("p-popup-360");
 } catch (error) {
   failed++;
   console.log("STOPPED: " + error.message);

@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -68,6 +69,10 @@ type Props = {
   selected: string | null;
   // A column was tapped, or chosen with Enter or Space: the date it opens.
   onOpen: (date: string) => void;
+  // A day whose column should take the focus once it is drawn (the popup
+  // closed on it), then onFocused. Optional: /design has no popup.
+  focusDate?: string | null;
+  onFocused?: () => void;
 };
 
 // The mock's geometry (docs/design/mock.html, renderChart).
@@ -115,7 +120,15 @@ function useWidth(ref: RefObject<HTMLElement | null>): number {
 
 const degrees = (hundredths: number) => hundredths / 100;
 
-export function Chart({ range, today, showRaw, selected, onOpen }: Props) {
+export function Chart({
+  range,
+  today,
+  showRaw,
+  selected,
+  onOpen,
+  focusDate = null,
+  onFocused,
+}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const { days, unit } = range;
@@ -218,6 +231,8 @@ export function Chart({ range, today, showRaw, selected, onOpen }: Props) {
                 unit={unit}
                 selected={selected}
                 onOpen={onOpen}
+                focusDate={focusDate}
+                onFocused={onFocused}
               />
             </ZIndexLayer>
           </LineChart>
@@ -694,16 +709,21 @@ function OffScale({
 // handler (never Recharts' active index, which is a tap behind on touch:
 // CLAUDE.md). For the keyboard the chart is one tab stop: ← and → move
 // between columns, Home and End go to the ends, Enter and Space open.
+// When the popup closes, its day's column takes the focus back.
 function Columns({
   days,
   unit,
   selected,
   onOpen,
+  focusDate,
+  onFocused,
 }: {
   days: readonly RangeDay[];
   unit: Range["unit"];
   selected: string | null;
   onOpen: (date: string) => void;
+  focusDate: string | null;
+  onFocused?: () => void;
 }) {
   const columns = useColumns(days);
   const group = useRef<SVGGElement>(null);
@@ -711,6 +731,17 @@ function Columns({
   const [focused, setFocused] = useState(
     selectedIndex >= 0 ? selectedIndex : days.length - 1,
   );
+  // Once the columns are drawn: they come a render after the chart.
+  const drawn = columns !== null;
+  useEffect(() => {
+    if (!drawn || focusDate === null) {
+      return;
+    }
+    group.current
+      ?.querySelector<SVGRectElement>(`[data-date="${focusDate}"]`)
+      ?.focus();
+    onFocused?.();
+  }, [drawn, focusDate, onFocused]);
   if (!columns) {
     return null;
   }
