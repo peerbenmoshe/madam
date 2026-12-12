@@ -338,7 +338,9 @@ an entry opens the nearest day with a reading, within about one column per
 **In Slice 7: Cycle view** (planned 12 December 2026, approved by Pe'er;
 `tech-stack.md` §3 and §8):
 - **The toggle** sits at the left of ⓘ's row, as in the mock. In Cycle view
-  the presets' row goes, and ‹ › have the cycles.
+  the presets' row goes, and ‹ › have the cycles. While the cycles are read, the
+  space between the arrows is empty and "Loading…" stands in the chart's
+  place, at its height, so nothing moves when they arrive.
 - **Choosing Cycle always opens the current cycle** (`spec-v1.md` §9.1).
   Choosing Dates returns to the range she left, its preset included.
 - **The view is in the address and nowhere else.** Opening the app shows

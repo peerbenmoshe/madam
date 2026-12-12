@@ -172,6 +172,17 @@ export function shownPage(
   return show(pages, index >= 0 ? index : pages.length - 1, null);
 }
 
+// turnPage is the page after ‹ or ›, with no popup; null at either end,
+// where the arrow is off.
+export function turnPage(
+  pages: readonly CyclePage[],
+  index: number,
+  direction: -1 | 1,
+): ShownPage | null {
+  const next = index + direction;
+  return next >= 0 && next < pages.length ? show(pages, next, null) : null;
+}
+
 // ---- the day popup's steps (docs/design-brief.md §6.2) ----
 
 // canStep: there is a day before or after this one on some page.
