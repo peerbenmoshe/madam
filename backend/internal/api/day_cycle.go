@@ -164,13 +164,20 @@ func cycleFor(date fam.Date, facts fam.CycleFacts, earlier []fam.DayBleeding) (c
 	}, nil
 }
 
-// cycleDayFor turns fam's answer into its JSON.
+// cycleDayFor turns fam's answer into its JSON. Number and Day are 0, and
+// so left out, unless the day is in a cycle with a known start.
 func cycleDayFor(d fam.CycleDay) cycleDayResponse {
-	switch d.Kind {
+	return cycleDayResponse{Kind: dayKindName(d.Kind), Number: d.Number, Day: d.Day}
+}
+
+// dayKindName is the JSON name of a day's kind, for a day (cycleDayFor) and
+// for the days before the first start (cycles.go).
+func dayKindName(k fam.DayKind) string {
+	switch k {
 	case fam.InCycle:
-		return cycleDayResponse{Kind: cycleKindInCycle, Number: d.Number, Day: d.Day}
+		return cycleKindInCycle
 	case fam.Unknown:
-		return cycleDayResponse{Kind: cycleKindUnknown}
+		return cycleKindUnknown
 	}
-	return cycleDayResponse{Kind: cycleKindOutside}
+	return cycleKindOutside
 }

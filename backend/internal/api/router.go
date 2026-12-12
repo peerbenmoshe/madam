@@ -72,6 +72,8 @@ func newRouter(db Pinger, users UserStore, auth Authenticator, signUpHook http.H
 			// never in the path: it comes from the token.
 			// The graph reads a range of days at once (days.go).
 			r.Get("/days", handleGetRange(users, now))
+			// Where every cycle begins and ends (cycles.go).
+			r.Get("/cycles", handleGetCycles(users))
 			r.Get("/days/{date}", handleGetDay(users, now))
 			r.Put("/days/{date}", handlePutDay(users, now))
 			r.Delete("/days/{date}/entry", handleDeleteEntry(users, now))
