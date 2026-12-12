@@ -27,10 +27,10 @@ type CycleFacts struct {
 // Cycles answers cycle questions for one user. Build it with NewCycles.
 type Cycles struct {
 	starts []Date // sorted, unique
-	// hasUnknown is true when an unknown-start cycle exists; it runs from
-	// unknownFrom (her first entry) to the day before the first start.
-	hasUnknown  bool
-	unknownFrom Date
+	// before is the days before the first start, when hasBefore is true
+	// (§5.4): the unknown-start cycle (§5.2) or days outside any (§5.3).
+	before    Before
+	hasBefore bool
 }
 
 // NewCycles validates the facts and prepares them for lookups. Its error
@@ -46,17 +46,23 @@ func NewCycles(f CycleFacts) (Cycles, error) {
 	}
 
 	c := Cycles{starts: starts}
-	// §5.2: an unknown-start cycle exists when she answered "I don't know"
-	// and has entries that no known start covers.
+	// §5.4: she has entries that no known start covers. The stored
+	// onboarding answer says whether they are the unknown-start cycle.
 	//
-	// DayOf asks the starts first, so a start before her first entry is
-	// already answered there, and this check is a second guard behind it
-	// (measured in Slice 5: with it removed every test passes, and C17 fails
-	// only when DayOf's order goes too). It matters by itself to anything
-	// that reads hasUnknown besides DayOf, such as Slice 8's cycle list.
-	if f.StartUnknown && f.HasEntries && (len(starts) == 0 || f.FirstEntry.Before(starts[0])) {
-		c.hasUnknown = true
-		c.unknownFrom = f.FirstEntry
+	// DayOf asks the starts first, so for it the second condition is only a
+	// guard (measured in Slice 5: without it C17 still passed). Before has
+	// nothing else in front of it, and C18c and C18h fail without it.
+	if f.HasEntries && (len(starts) == 0 || f.FirstEntry.Before(starts[0])) {
+		c.hasBefore = true
+		c.before = Before{Kind: Outside, From: f.FirstEntry}
+		if f.StartUnknown {
+			c.before.Kind = Unknown
+		}
+		if len(starts) == 0 {
+			c.before.Open = true
+		} else {
+			c.before.To = starts[0].AddDays(-1)
+		}
 	}
 	return c, nil
 }
@@ -111,8 +117,8 @@ func (c Cycles) DayOf(d Date) CycleDay {
 		// §5.1: cycle_day = date − (greatest start ≤ date) + 1
 		return CycleDay{Kind: InCycle, Day: d.DaysSince(c.starts[i]) + 1, Number: i + 1}
 	}
-	if c.hasUnknown && !d.Before(c.unknownFrom) {
-		return CycleDay{Kind: Unknown}
+	if c.hasBefore && !d.Before(c.before.From) {
+		return CycleDay{Kind: c.before.Kind}
 	}
 	return CycleDay{Kind: Outside}
 }
@@ -142,6 +148,26 @@ func (c Cycles) All() []Cycle {
 		}
 	}
 	return all
+}
+
+// Before is the days before the first known cycle start, as one stretch
+// (fam-rules §5.4): the unknown-start cycle, or days outside every cycle.
+type Before struct {
+	// Kind is what DayOf says of every day in it: Unknown or Outside.
+	Kind DayKind
+	// From is her first entry.
+	From Date
+	// To is the day before the first start. It means nothing while Open.
+	To Date
+	// Open marks a stretch no start ends: it runs up to today.
+	Open bool
+}
+
+// Before returns that stretch. ok is false when there is none: no entries,
+// or none before the first start. With the cycles of All it covers every
+// date from her first entry or first start, whichever is earlier.
+func (c Cycles) Before() (b Before, ok bool) {
+	return c.before, c.hasBefore
 }
 
 // IsStart reports whether d is a cycle start.

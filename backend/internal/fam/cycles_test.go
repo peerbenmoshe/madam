@@ -170,6 +170,66 @@ func TestCycles(t *testing.T) {
 	}
 }
 
+// TestBefore is fam-rules §12.3's C18: the days before the first start, as
+// one stretch (§5.4). Each case also asks DayOf about the stretch's edges,
+// because §5.4 is a way to look at DayOf's answers, not a second rule.
+func TestBefore(t *testing.T) {
+	starts := []Date{date(t, "2026-01-01"), date(t, "2026-01-29"), date(t, "2026-02-26")}
+	first := date(t, "2025-12-10")
+	with := func(extra string) []Date { return append([]Date{date(t, extra)}, starts...) }
+	closed := func(kind DayKind, to string) *Before {
+		return &Before{Kind: kind, From: first, To: date(t, to)}
+	}
+	open := func(kind DayKind) *Before { return &Before{Kind: kind, From: first, Open: true} }
+
+	cases := []struct {
+		id    string
+		facts CycleFacts
+		want  *Before // nil: there is none
+	}{
+		{"C18a", CycleFacts{Starts: starts, FirstEntry: first, HasEntries: true}, closed(Outside, "2025-12-31")},
+		{"C18b", CycleFacts{Starts: starts, StartUnknown: true, FirstEntry: first, HasEntries: true}, closed(Unknown, "2025-12-31")},
+		{"C18c", CycleFacts{Starts: starts, StartUnknown: true, FirstEntry: starts[0], HasEntries: true}, nil},
+		{"C18d", CycleFacts{StartUnknown: true, FirstEntry: first, HasEntries: true}, open(Unknown)},
+		{"C18e", CycleFacts{FirstEntry: first, HasEntries: true}, open(Outside)},
+		{"C18f, known start", CycleFacts{Starts: starts}, nil},
+		{"C18f, unknown start", CycleFacts{Starts: starts, StartUnknown: true}, nil},
+		{"C18f, no starts", CycleFacts{StartUnknown: true}, nil},
+		{"C18g", CycleFacts{Starts: with("2025-12-20"), StartUnknown: true, FirstEntry: first, HasEntries: true}, closed(Unknown, "2025-12-19")},
+		{"C18h", CycleFacts{Starts: with("2025-12-01"), StartUnknown: true, FirstEntry: first, HasEntries: true}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			c := cycles(t, tc.facts)
+			got, ok := c.Before()
+			if ok != (tc.want != nil) {
+				t.Fatalf("Before() = %+v, %v; want %+v", got, ok, tc.want)
+			}
+			if tc.want == nil {
+				if got != (Before{}) {
+					t.Errorf("Before() = %+v with ok false, want the zero value", got)
+				}
+				return
+			}
+			if got != *tc.want {
+				t.Fatalf("Before() = %+v, want %+v", got, *tc.want)
+			}
+			if day := c.DayOf(got.From); day != (CycleDay{Kind: got.Kind}) {
+				t.Errorf("DayOf(its first day) = %+v, want kind %v", day, got.Kind)
+			}
+			if got.Open {
+				return
+			}
+			if day := c.DayOf(got.To); day != (CycleDay{Kind: got.Kind}) {
+				t.Errorf("DayOf(its last day) = %+v, want kind %v", day, got.Kind)
+			}
+			if day := c.DayOf(got.To.AddDays(1)); day != (CycleDay{InCycle, 1, 1}) {
+				t.Errorf("DayOf(the day after it) = %+v, want day 1 of cycle 1", day)
+			}
+		})
+	}
+}
+
 // TestCyclesInputs checks what NewCycles accepts and refuses, and IsStart.
 func TestCyclesInputs(t *testing.T) {
 	t.Run("a duplicate start is refused", func(t *testing.T) {
