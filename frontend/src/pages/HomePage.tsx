@@ -10,12 +10,14 @@ import { FormError } from "../components/Screen.tsx";
 import { SegmentedControl } from "../components/SegmentedControl.tsx";
 import { ApiError, fetchCycles, fetchDay, fetchDays } from "../lib/api.ts";
 import {
+  canStep,
   pagesOf,
   shownPage,
+  stepInPages,
   turnPage,
   type CycleList,
 } from "../lib/cyclePages.ts";
-import { addDays, formatDateLong } from "../lib/date.ts";
+import { formatDateLong } from "../lib/date.ts";
 import type { Day } from "../lib/dayText.ts";
 import {
   MIN_CYCLE_COLUMNS,
@@ -314,19 +316,20 @@ export function HomePage({ today, onNotOnboarded }: Props) {
   const step = (direction: -1 | 1) => {
     if (shown.day === null) return;
     if (inCycles) {
-      replace({ ...shown, day: addDays(shown.day, direction) });
+      const next = pages && stepInPages(pages, shown.day, direction);
+      if (next) replace({ ...shown, cycle: next.cycle, day: next.day });
       return;
     }
     const next = stepDay(shown.window, shown.day, direction, today, firstEntry);
     if (next !== null)
       replace({ ...shown, window: next.window, day: next.day });
   };
-  // Whether the popup's arrows lead anywhere. In Cycle view they stop at
-  // the page's first and last day.
+  // Whether the popup's arrows lead anywhere. In Cycle view they go on into
+  // the next cycle, from the first day of the first page to today.
   const canStepTo = (direction: -1 | 1): boolean => {
     if (shown.day === null) return false;
     if (inCycles) {
-      return w !== null && shown.day !== (direction === -1 ? w.from : w.to);
+      return pages !== null && canStep(pages, shown.day, direction);
     }
     return direction === -1
       ? canStepEarlier(shown.day, firstEntry)

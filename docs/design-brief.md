@@ -393,7 +393,7 @@ an entry opens the nearest day with a reading, within about one column per
   and ← → on a keyboard.
 - **Stepping past the edge of the graph pages the graph,** with the same
   paging as the arrows. In Cycle view it moves to the cycle holding that
-  day, and Close stays on it. *Planned for Slice 7:* there ‹ stops at the
+  day, and Close stays on it. *Built in Slice 7:* there ‹ stops at the
   first day the view can show, which is her first cycle start when that is
   before her first entry.
 

@@ -16,8 +16,9 @@ across the screen, and a second tab stranded on "Choose a new password".
 | `day-real.mjs` | The day screen for real: the test account saves days and cycle starts through the screen, and the real server asks its three questions, suggests a cycle (AC-5, AC-6, AC-7), renumbers the days after a start marked earlier (AC-8), and stores the answers. It clears the eleven days it uses first, and prints how long `GET` takes. It onboards the account through the API if it hasn't been, so it also runs alone |
 | `chart.mjs` | The chart alone, on `/design`'s made-up 90 days: alignment of dots, rows and columns at 7, 14, 30 and 90 days and at 390 and 360px, the line's runs, rings, raw readings, markers for readings off the scale, taps and keys, and every colour a token. Also Cycle view's width on the same page: cycles of 1, 3, 28, 60 and 150 days, never fewer than 14 columns, and three-digit days kept apart (Slice 7) |
 | `graph.mjs` | The home screen's graph over 100 made-up days: the presets, ‹ › and where they stop, Custom and its refusals (AC-11), addresses typed or saved, the legend and "Show raw readings" kept on the device (AC-15), the day popup (what it shows on each kind of day, stepping with ‹ ›, ← → and real swipes at one fixed height, paging past the graph's edge while it waits, Close, Escape, the scrim and Back, the focus, "Show day" and Back to the same popup), today's entry saved and drawn, reading again when the tab returns, the failures, and 360px. Staged |
-| `cycle.mjs` | Cycle view over made-up histories (Slice 7): the toggle and what it reads, ‹ › through the cycles (AC-18, AC-19), the days before the first start, no start and no entry at all (AC-20), a 150-day cycle in parts (AC-21), addresses typed or saved, the popup on a cycle's page, a start added on the popup's day or deleted elsewhere (AC-23), loading, the failures, and 360px. Staged |
+| `cycle.mjs` | Cycle view over made-up histories (Slice 7): the toggle and what it reads, ‹ › through the cycles (AC-18, AC-19), the days before the first start, no start and no entry at all (AC-20), a 150-day cycle in parts (AC-21), addresses typed or saved, the popup on a cycle's page and its steps into the next cycle (AC-22), a start added on the popup's day or deleted elsewhere (AC-23), loading, the failures, and 360px. Staged |
 | `graph-real.mjs` | The graph for real: the test account's fourteen days are cleared and saved through the API, and the graph draws the real server's answer (AC-3, AC-10, AC-13, AC-15). The popup shows the server's numbers, and a start saved through its "Show day" renumbers the graph on the way back, popup still open. It prints how long a 90-day `GET /api/days` takes. It onboards the account if needed, so it also runs alone |
+| `cycle-real.mjs` | Cycle view for real: the test account answers "I don't know", its entries and starts are saved through the API and the day screen, and the page walks through what the real `GET /api/cycles` answers (AC-18 to AC-23, AC-8's renumbering). It prints how long that takes. It needs an account with no rows, so it runs only with `make browser-check`, which deletes them once more before it |
 
 All of them also fail on any Content-Security-Policy violation.
 
@@ -70,10 +71,13 @@ page and the server agree.
 /api/days/{date}`, and also moves the page's clock past midnight while the
 day screen is open.
 
-`onboarding-real.mjs`, `day-real.mjs` and `graph-real.mjs` are the opposite: nothing staged. It logs in as a real
-account, and the page's token, our API and the database all meet. It also
-sends that real token straight at the endpoint: a second submit must be a
-409, a date three days ahead a 422.
+`cycle.mjs` and `graph.mjs` are staged too, over made-up histories.
+
+`onboarding-real.mjs`, `day-real.mjs`, `graph-real.mjs` and
+`cycle-real.mjs` are the opposite: nothing staged. Each logs in as a real
+account, and the page's token, our API and the database all meet. They also
+send that real token straight at the endpoints: a second onboarding must be
+a 409, a date three days ahead a 422.
 
 ### The test account
 
@@ -88,7 +92,8 @@ One account on madam-dev, made for this and nothing else:
 
 Onboarding happens once per account. So before each run `make browser-check`
 deletes that user's rows from the **local** database, as the owner; the
-cascade removes everything of hers. The identity stays in madam-dev. This is
+cascade removes everything of hers. It does so a second time before
+`cycle-real.mjs`, whose cycles depend on every row she has. The identity stays in madam-dev. This is
 why the real pass needs `make docker-run` with the default `DB=local`: with
 `DB=dev` her rows would be in madam-dev, where nothing resets them, and the
 second run would stop with "already onboarded".
@@ -119,7 +124,7 @@ Almost nothing, and nothing lasting:
   never reaches Supabase, so **no account is created and no email is sent**;
 - `onboarding.mjs` sends one log-out for its made-up session, which
   Supabase refuses;
-- the real pass logs the test account in and out, once.
+- each real pass logs the test account in and out, once.
 
 Run against production the staged scripts do the same there; the wrong
 log-ins count toward Supabase's rate limit for a few minutes. **The real
