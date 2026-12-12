@@ -283,7 +283,11 @@ Cycle 4, day 8. Nothing logged yet today.
   2.6px. Day 1's circle always shows; once labels thin, it counts as a
   label, so a cycle-day label closer than 19px to it is hidden (Pe'er,
   6 December 2026: at 90 days the circle covered its neighbours, measured
-  in Slice 6's rows spike).
+  in Slice 6's rows spike). *Added in Slice 7:* with a cycle day of 100 or
+  more in view, the Day row's labels are at least 24px apart, at every
+  second (or third…) date label, because three digits are 21px wide and ran
+  together. A last label that would pass the phone's edge moves left to
+  stay inside it.
 - **Legend,** behind ⓘ: every mark above with a drawn sample, the
   off-the-scale arrowhead included, then the "Show raw readings" switch.
   The ghost sample shows only while ghosts do.

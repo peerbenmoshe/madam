@@ -345,6 +345,39 @@ test("the 19px reach is measured in pixels, so it depends on the width", () => {
   assert.equal(edge[6], "label"); // 6 columns × 19/6 = 19px: shown
 });
 
+// Days 61 to 150 of one cycle, as Cycle view shows its last part.
+const LONG = Array.from({ length: 90 }, (_, i) => inCycle(i + 61));
+const labelled = (cycles, width) =>
+  cycleMarks(cycles, width).flatMap((m, i) => (m === "label" ? [i] : []));
+
+test("from day 100 the Day row's labels are 24px apart, under date labels", () => {
+  // 3.62px (390px wide): dates every 6th, 21.7px; days every 12th.
+  const at390 = labelled(LONG, 326 / 90);
+  assert.deepEqual(at390, [5, 17, 29, 41, 53, 65, 77, 89]);
+  // 3.29px (360px wide): dates every 6th, 19.7px; days every 12th.
+  assert.deepEqual(labelled(LONG, 296 / 90), at390);
+  const dates = dateLabels(90, 326 / 90);
+  assert.ok(at390.every((i) => dates[i]));
+  // One day of 100 is enough, wherever it is.
+  assert.equal(labelled(LONG.slice(0, 40), 326 / 90).length, 4);
+  assert.equal(labelled(LONG.slice(0, 39), 326 / 90).length, 7);
+});
+
+test("…at full width too, where the columns are under 24px", () => {
+  const fourteen = LONG.slice(-14);
+  assert.equal(labelled(fourteen, 23.29).length, 7);
+  assert.equal(labelled(fourteen, 24).length, 14);
+  // A 105-day cycle ending: the labels keep clear of the next one's circle.
+  const turn = [inCycle(103), inCycle(104), inCycle(105), inCycle(1)];
+  assert.deepEqual(cycleMarks([...turn, inCycle(2)], 17), [
+    "label",
+    null,
+    null,
+    "one",
+    null,
+  ]);
+});
+
 // ---- taps ----
 
 function day(date, kind) {

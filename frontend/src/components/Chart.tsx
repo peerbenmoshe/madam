@@ -302,6 +302,12 @@ function Paper({
   const right = plot.x + plot.width;
   const bottom = rowsTop + ROW * 4;
   const look = density(width);
+  // A label's centre: its column's, unless it would pass the phone's edge
+  // there (three digits on a narrow last column), and then as far left as it
+  // needs. A digit is 7px wide at 11px.
+  const edge = right + RIGHT;
+  const labelAt = (cx: number, text: string) =>
+    Math.min(cx, edge - (text.length * 7) / 2);
   const dates = dateLabels(days.length, width);
   const cycles = cycleMarks(
     days.map((d) => d.cycle),
@@ -425,18 +431,19 @@ function Paper({
   days.forEach((day, i) => {
     const cx = middle(day.date);
     if (dates[i]) {
+      const date = String(Number(day.date.slice(8)));
       out.push(
         <text
           key={`d${i}`}
           data-row="date"
           data-date={day.date}
-          x={cx}
+          x={labelAt(cx, date)}
           y={row(0)}
           textAnchor="middle"
           dominantBaseline="central"
           className={`text-[11px] tabular-nums ${day.date === today ? "fill-ink font-extrabold" : "fill-muted font-medium"}`}
         >
-          {Number(day.date.slice(8))}
+          {date}
         </text>,
       );
     }
@@ -467,7 +474,7 @@ function Paper({
           key={`c${i}`}
           data-row="day"
           data-date={day.date}
-          x={cx}
+          x={labelAt(cx, cycleDayText(day.cycle))}
           y={row(1)}
           textAnchor="middle"
           dominantBaseline="central"
