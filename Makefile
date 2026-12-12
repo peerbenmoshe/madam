@@ -264,21 +264,29 @@ psql-app:
 
 # The browser checks, against the server of `make docker-run` in another
 # terminal (deploy/browser-check/README.md). Like `sh
-# deploy/browser-check/run.sh`, plus the one real pass: a test account from
-# madam-dev logs in and onboards. That account is three values in .env
+# deploy/browser-check/run.sh`, plus the real passes: a test account from
+# madam-dev logs in, onboards and saves days. That account is three values in .env
 # (MADAM_CHECK_EMAIL, MADAM_CHECK_PASSWORD, MADAM_CHECK_USER_ID); without
-# them the real pass is skipped.
+# them the real passes are skipped.
 #
 # Onboarding happens once per account, so its rows are deleted first: from
 # the LOCAL database only, whatever DB says. The id is passed to psql as a
 # value (:'id'), never pasted into the SQL.
-browser-check:
-	@if [ -n "$$MADAM_CHECK_USER_ID" ]; then \
+#
+# They are deleted a second time before cycle-real.mjs: where her cycles
+# begin depends on every row she has, so that pass starts from none. It runs
+# even when an earlier script failed, and either failure is the target's.
+define delete_check_account
+if [ -n "$$MADAM_CHECK_USER_ID" ]; then \
 	  echo "DELETE FROM users WHERE id = :'id'::uuid;" | \
 	    psql "$(LOCAL_MIGRATE_URL)" --quiet --no-psqlrc -v ON_ERROR_STOP=1 -v id="$$MADAM_CHECK_USER_ID" \
 	  && echo "browser-check: the test account's rows in the local database are deleted"; \
 	fi
-	sh deploy/browser-check/run.sh
+endef
+browser-check:
+	@$(delete_check_account)
+	@status=0; sh deploy/browser-check/run.sh || status=1; \
+	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" cycle-real.mjs && exit $$status
 
 # Regenerates backend/internal/db from the migrations and the .sql queries.
 # Run after touching either; never edit the generated files.

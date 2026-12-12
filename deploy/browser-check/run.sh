@@ -40,9 +40,12 @@ done
 # WSL hands to a Windows program. They are never put on a command line.
 # onboarding-real.mjs needs an account that hasn't onboarded, which
 # `make browser-check` gives it; day-real.mjs onboards one itself if
-# needed, so it can also run alone.
-for script in onboarding-real.mjs day-real.mjs graph-real.mjs; do
+# needed, so it can also run alone. cycle-real.mjs needs an account with no
+# rows at all, so it runs only when named, as `make browser-check` does after
+# deleting them a second time.
+for script in onboarding-real.mjs day-real.mjs graph-real.mjs cycle-real.mjs; do
 	[ -z "$only" ] || [ "$only" = "$script" ] || continue
+	[ "$script" != cycle-real.mjs ] || [ "$only" = "$script" ] || continue
 	if [ -z "${MADAM_CHECK_EMAIL:-}" ] || [ -z "${MADAM_CHECK_PASSWORD:-}" ]; then
 		echo "=== $script: skipped (no test account in the environment; see \"The test account\" in README.md)"
 		continue

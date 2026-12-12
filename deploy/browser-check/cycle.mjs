@@ -114,6 +114,7 @@ let meReply = { status: 200, body: ONBOARDED };
 let cyclesReply = null; // { status, body } or "offline": in place of the cycles
 let rangeReply = null; // the same, in place of the days
 let cyclesDelay = 0;
+let rangeDelay = 0;
 
 // Dates as the page writes them, counted in whole days through UTC.
 const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -170,7 +171,7 @@ ws.addEventListener("message", (m) => {
     reads.push(`${from}..${to}`);
     const days = [];
     for (let d = from; d <= to; d = addDays(d, 1)) days.push(rangeDay(d));
-    reply = rangeReply ?? { status: 200, body: { from, to, unit: "celsius", first_entry: world.first, days } };
+    reply = rangeReply ?? { status: 200, delay: rangeDelay, body: { from, to, unit: "celsius", first_entry: world.first, days } };
   } else {
     reply = { status: 200, body: dayOf(url.pathname.split("/")[3]) };
   }
@@ -313,6 +314,67 @@ try {
   await sleep(200);
   check("the phone's Back closes it, on the same cycle", !(await popupOpen()) && (await address()) === `/?view=cycle&cycle=${S3}`, await address());
   check("…and the focus is back on the day's column", (await js(`document.activeElement?.dataset?.date`)) === addDays(D, -1), await js(`document.activeElement?.outerHTML.slice(0, 80)`));
+
+  // ---- a step out of the cycle moves to the one holding that day (AC-22) ----
+  await goto("/?view=cycle");
+  await loaded(S4, TODAY);
+  const depthStep = await js("history.length");
+  await tapDay(S4);
+  check("on the current cycle's day 1", (await popupHas("Cycle 4, day 1")) && (await popupHas("Cycle 4 starts on this day.")));
+  rangeDelay = 1000;
+  reads.length = 0;
+  await js(`document.querySelector('dialog button[aria-label="Previous day"]').click()`);
+  await sleep(200);
+  const E3 = addDays(S4, -1);
+  check("‹ steps to the last day of cycle 3, and the graph behind moves there", (await popupTitle()) === longDate(E3) && (await title()) === `Cycle 3 | ${dmy(S3)} to ${dmy(E3)}`, `${await popupTitle()} ${await title()}`);
+  check("…while its days are read, the popup waits", await popupHas("Loading…"));
+  rangeDelay = 0;
+  await loaded(S3, E3);
+  check("…one read, the address replaced", q(reads) === q([`${S3}..${E3}`]) && (await address()) === `/?view=cycle&cycle=${S3}&day=${E3}` && (await js("history.length")) === depthStep + 1, `${q(reads)} ${await address()}`);
+  check("…then shows the day, its column shaded", (await popupHas("Cycle 3, day 28")) && (await js(`document.querySelector("[data-selected]")?.dataset.selected`)) === E3);
+  await click("Close");
+  check("Close stays on cycle 3, with the focus on that day", !(await popupOpen()) && (await address()) === `/?view=cycle&cycle=${S3}` && (await title()).startsWith("Cycle 3 |") && (await js(`document.activeElement?.dataset?.date`)) === E3, `${await address()} ${await title()}`);
+  await tapDay(E3);
+  await key("ArrowRight", "ArrowRight", 39);
+  await loaded(S4, TODAY);
+  check("→ from cycle 3's last day: the current cycle, unnamed in the address", (await popupTitle()) === longDate(S4) && (await address()) === `/?view=cycle&day=${S4}`, `${await popupTitle()} ${await address()}`);
+  await js("history.back()");
+  await sleep(200);
+  check("…and the phone's Back closes it there", !(await popupOpen()) && (await address()) === "/?view=cycle", await address());
+  await tapDay(TODAY);
+  check("today: › is off", (await popupDisabled("Next day")) === true && (await popupDisabled("Previous day")) === false);
+  await click("Close");
+  await goto(`/?view=cycle&day=${S1}`);
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup");
+  await loaded(S1, addDays(S2, -1));
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await loaded(FIRST, addDays(S1, -1));
+  check("← from cycle 1's day 1: into the unknown-start cycle", (await popupTitle()) === longDate(addDays(S1, -1)) && (await title()).startsWith("Cycle ? (start unknown)"), `${await popupTitle()} ${await title()}`);
+  await goto(`/?view=cycle&day=${FIRST}`);
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup");
+  await loaded(FIRST, addDays(S1, -1));
+  check("her first entry: ‹ is off", (await popupDisabled("Previous day")) === true && (await popupDisabled("Next day")) === false);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  check("…and ← does nothing", (await popupTitle()) === longDate(FIRST) && (await address()) === `/?view=cycle&cycle=${FIRST}&day=${FIRST}`, await address());
+  // A start marked before her first entry: the cycle's empty days show,
+  // and can be stepped to.
+  world = { first: ago(10), starts: [ago(20)], unknown: false };
+  await goto(`/?view=cycle&day=${ago(19)}`);
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup");
+  await loaded(ago(20), TODAY);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  check("a start before her first entry: ‹ reaches it, and stops there", (await popupTitle()) === longDate(ago(20)) && (await popupHas("Nothing logged on this day.")) && (await popupDisabled("Previous day")) === true, await popupTitle());
+  // Between the parts of a long cycle.
+  world = { first: ago(149), starts: [ago(149)], unknown: false };
+  await goto(`/?view=cycle&day=${ago(89)}`);
+  await waitFor(`document.querySelector("dialog[open]")`, "the popup");
+  await loaded(ago(89), TODAY);
+  await key("ArrowLeft", "ArrowLeft", 37);
+  await loaded(ago(149), ago(90));
+  check("from day 61 of a long cycle to day 60: its earlier part", (await popupHas("Cycle 1, day 60")) && (await title()).startsWith("Cycle 1, days 1 to 60 |"), await title());
+  world = USUAL;
+  await goto(`/?view=cycle&cycle=${S3}`);
+  await loaded(S3, addDays(S4, -1));
 
   // ---- her starts change while a popup is open on the day (AC-23) ----
   await tapDay(D);
