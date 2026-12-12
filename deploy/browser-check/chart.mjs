@@ -7,7 +7,8 @@
 // wider than the phone. Then the line's runs (AC-10, AC-13, E6, E18), the
 // raw readings and the legend (AC-15, AC-3), the markers for readings off
 // the scale, taps, the keyboard, and a colour audit: every fill and stroke
-// is one of the design's tokens.
+// is one of the design's tokens. Last, Cycle view's fourteen columns at
+// least (Slice 7): cycles of 1, 3, 28 and 60 days.
 //
 //   node chart.mjs <folder for screenshots> [BASE]
 import { spawn } from "node:child_process";
@@ -109,9 +110,10 @@ ws.addEventListener("message", (m) => {
 // ---- the gallery's Graph section ----
 
 const SECTION = `[...document.querySelectorAll("h2")].find((h) => h.textContent === "Graph").parentElement`;
-async function showDays(n) {
-  await js(`[...(${SECTION}).querySelectorAll('[role="radiogroup"] label')].find((l) => l.textContent.trim() === "${n}").click()`);
-  await waitFor(`(${SECTION}).querySelectorAll("[data-column]").length === ${n}`, `${n} columns`);
+const CYCLE_SECTION = `[...document.querySelectorAll("h2")].find((h) => h.textContent === "Cycle view").parentElement`;
+async function showDays(n, section = SECTION) {
+  await js(`[...(${section}).querySelectorAll('[role="radiogroup"] label')].find((l) => l.textContent.trim() === "${n}").click()`);
+  await waitFor(`(${section}).querySelectorAll("[data-column]").length === ${n}`, `${n} columns`);
   await sleep(100);
 }
 async function key(name, code, keyCode) {
@@ -151,8 +153,8 @@ const dotRadius = (date) => js(`Number((${SECTION}).querySelector('[data-dot="${
 
 // Everything measured in one go. A column's edges come from its tap
 // target; every other mark is compared with them.
-const MEASURE = `(() => {
-  const root = ${SECTION};
+const measure = (section) => `(() => {
+  const root = ${section};
   const svg = root.querySelector("svg.recharts-surface");
   const s = svg.getBoundingClientRect();
   const box = (e) => e.getBoundingClientRect();
@@ -225,6 +227,7 @@ const MEASURE = `(() => {
     scroll: document.documentElement.scrollWidth - innerWidth,
   };
 })()`;
+const MEASURE = measure(SECTION);
 
 // The design's colours, as the browser computes them, and every colour
 // painted in the Graph section's drawings.
@@ -407,6 +410,53 @@ try {
   check("the legend explains the off-scale marker, drawn as the chart draws it",
     await js(`(${LEGEND}).innerText.includes("Reading off the scale, such as a fever")`) && JSON.stringify(markerPaint.chart) === JSON.stringify(markerPaint.legend), JSON.stringify(markerPaint));
   await shotInView("p-legend", LEGEND);
+
+  // ---- Cycle view: never fewer than 14 columns ----
+  for (const width of [390, 360]) {
+    await S("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
+    await goto("/design");
+    for (const n of [1, 3, 28, 60]) {
+      await showDays(n, CYCLE_SECTION);
+      const m = await js(measure(CYCLE_SECTION));
+      const at = `a cycle of ${n} at ${width}px`;
+      // The paper's upright lines, left to right: every column's left edge
+      // and the plot's right one. And what is written past the last day.
+      const paper = await js(`(() => { const root = ${CYCLE_SECTION};
+        const svg = root.querySelector("svg.recharts-surface"), left = svg.getBoundingClientRect().left;
+        const cols = [...root.querySelectorAll("[data-column]")].map((c) => c.getBoundingClientRect());
+        const xs = [...svg.querySelectorAll("line")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2") && !l.closest("[data-start]"))
+          .map((l) => left + Number(l.getAttribute("x1")));
+        const first = cols[0].left, end = cols.at(-1).right;
+        const middle = (e) => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; };
+        return { first, end, right: Math.max(...xs), lines: new Set(xs.map((x) => x.toFixed(2))).size,
+          past: [...svg.querySelectorAll("text, circle, [data-row]")].filter((e) => middle(e) > end + 1).length }; })()`);
+      console.log(`      ${at}: ${JSON.stringify({ ...m, paper })}`);
+      const slots = Math.max(n, 14);
+      check(`${at}: ${n} column(s), each 1/${slots} of the paper`, m.columns === n && near(m.seams, 0.01)
+        && near(Math.abs(m.cw - ((n < 14 ? paper.right : paper.end) - paper.first) / slots), 0.02), `${m.cw}px, ${JSON.stringify(paper)}`);
+      check(`${at}: every dot and row mark centred in its column`, near(m.dots) && Object.values(m.rows).every((v) => near(v)), JSON.stringify([m.dots, m.rows]));
+      check(`${at}: the line passes through the dots, and one reading has none`, n === 1 ? m.vertices === 0 : m.vertices > 0 && near(m.offDot), `${m.vertices} vertices, ${m.offDot}px off`);
+      check(`${at}: its start line on day 1's left edge, today's shading on today`, m.starts.length === 1 && near(m.starts[0])
+        && m.today && near(Math.abs(m.today[0])) && near(Math.abs(m.today[1])), JSON.stringify([m.starts, m.today]));
+      check(`${at}: no labels overlap, nothing wider than the phone`, Object.values(m.overlaps).every((v) => v === 0) && m.scroll <= 0, JSON.stringify([m.overlaps, m.scroll]));
+      check(`${at}: nothing is written or marked past the last day`, paper.past === 0, `${paper.past} marks`);
+      if (n < 14) {
+        check(`${at}: the spare columns are ruled like the others`, paper.lines === 15, `${paper.lines} lines`);
+      }
+      if (n === 3) {
+        const y = await js(`(() => { const c = (${CYCLE_SECTION}).querySelector("[data-column]"); c.scrollIntoView({ block: "center" });
+          const b = c.getBoundingClientRect(); return b.top + b.height * 0.4; })()`);
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await S("Input.dispatchMouseEvent", { type, x: paper.end + m.cw * 4.5, y, button: "left", clickCount: 1 });
+        }
+        await sleep(150);
+        check(`${at}: a tap on a spare column opens nothing`, await js(`(${CYCLE_SECTION}).querySelector("[data-selected]") === null`));
+      }
+      if (width === 390) {
+        await shotInView(`p-chart-cycle-${n}`, `(${CYCLE_SECTION}).querySelector(".bg-sheet")`);
+      }
+    }
+  }
 } catch (error) {
   failed++;
   console.log("STOPPED: " + error.message);
