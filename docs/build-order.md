@@ -81,6 +81,9 @@ _Amended in the Slice 6 plan (3 December 2026): Slice 6 is planned as ten
 PRs, without a migration, with a measurement stop for the rows under the
 plot (below)._
 
+_Amended in Slice 6 (12 December 2026): Slice 6 is done. Slice 7 gains
+what it built to reuse (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -918,6 +921,34 @@ this order:
 No new dependency beyond Recharts and `react-is`. Not in this slice: the
 cycle view (Slice 7), statistics (Slice 8), the unit switch (Slice 9).
 
+**✅ Done (3–12 December 2026, PRs #77–#95, and this record).** The graph
+is the home screen on production, over real data: the date view, presets
+and Custom, ‹ › paging, the bleeding and secretion rows, the legend with
+"Show raw readings", and the read-only day popup with "Show day".
+- **AC-10, AC-11, AC-15 and the visible halves of AC-3 and AC-13 pass,**
+  in the staged browser checks (`chart.mjs`, `graph.mjs`) and against the
+  real server (`graph-real.mjs`). At the API, `TestRangeFor` checks AC-3's
+  on-time reading, AC-10's `disturbed` and AC-13's `reading: null`.
+- **AC-16 holds** for `ListEntriesInRange` (A naming B gets nothing, not
+  even A's own rows) and through `GET /api/days`: B's days on the same
+  dates leave A's answer byte for byte unchanged. As `madam_app`, locally
+  and in CI.
+- **Built in the planned order,** with no migration, so no production
+  round. Two PRs joined between the planned ones, both Pe'er's decisions
+  after the first user looked at `/design`: sticky secretion became grey
+  (#87), and a fever became a marker at the axis's edge (#94). PR 6 was
+  split in two (#84, #85) to keep each review small.
+- **One dependency added, as planned:** Recharts 3.10.1 with `react-is`
+  19.3.1 (#82), held back from Dependabot since #92.
+- **Changed from the plan:** the popup only shows a day and never edits
+  (Pe'er, 9 December, `design-brief.md` §6.2); its Timing row shows only
+  on an adjusted reading. The rows are option C, one SVG (Pe'er,
+  6 December).
+- **Still open:** the 90-day `GET /api/days` on production (a median of
+  4.4–7.5 ms over five local runs, five queries); the graph and popup on
+  an iPhone. On Android, Pe'er checked the popup and the phone's Back
+  (11 December).
+
 ### Slice 7 — Cycle view
 
 The second view on the graph: one cycle at a time, with previous/next navigation.
@@ -929,6 +960,21 @@ cycle holding that day (`design-brief.md` §6.2).
 already words `in_cycle`, `unknown` ("?") and `outside` (blank); the view's
 X axis should take its kinds from the same JSON, not from its own reading
 of the dates.
+
+*From Slice 6, as built* (`tech-stack.md` §3, §8):
+- **Every day of `GET /api/days` carries `cycle`** (`kind`, `number`,
+  `day`) and `is_start`, from `fam`. The cycle view's X axis reads the
+  same JSON.
+- **The popup steps through `stepDay`** (`lib/graph.ts`), which takes a
+  window and returns the next one. "Moves to the cycle holding that day"
+  is a second kind of window there.
+- **The address** (`lib/routes.ts`) ignores parameters it doesn't know,
+  so a `view=` can join it without breaking a saved `/`.
+- **A range is at most 90 days** (`fam-rules.md` §9.1), and a cycle has
+  no maximum length (§5.1). The cycle view must decide what a longer
+  cycle reads.
+- **The Dates/Cycle toggle has its place:** ⓘ is alone on the controls'
+  first row, waiting for it (`design-brief.md` §6.1).
 
 ### Slice 8 — Cycles and stats
 

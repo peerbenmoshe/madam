@@ -52,6 +52,8 @@ _Amended after Slice 5 (1 December 2026):_ _§3 and §8 each gain "As built in S
 
 _Amended in the Slice 6 plan (3 December 2026):_ _§3 decides the range endpoint, `GET /api/days?from&to`, and what each of its days carries; §8 decides the graph screen: Recharts 3.10.1 again, its address, a band axis, how it reads again, taps, density, the popup, no animation, and the order of the PRs._
 
+_Amended after Slice 6 (12 December 2026):_ _§3 gains "As built in Slice 6": the range endpoint, its tests and its time; §8's notes for PRs 6b–9 already say what was built, and the decisions' "as built follows" now says it has. What the building changed: the popup never edits, the axis stops growing at 35.80–37.50 °C with a marker beyond it, sticky secretion is grey, and the order of `popstate` listeners was measured (§8)._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -756,8 +758,8 @@ Production, through Supabase's pooler, is not measured.
 
 ### Decided in the Slice 6 plan (3 December 2026): a range of days
 
-Decisions only; "as built" follows. The graph needs every day of a window
-at once, and `GET /api/days/{date}` answers one day with six queries, so it
+Built as decided in Slice 6 ("As built" below). The graph needs every day
+of a window at once, and `GET /api/days/{date}` answers one day with six queries, so it
 must never be called once per day.
 
 **The address: `GET /api/days?from=2026-10-26&to=2026-11-08`.**
@@ -863,6 +865,53 @@ is no production round.
 |---|---|
 | 400 | `bad_request` on `from` or `to`: missing, unknown or repeated parameter |
 | 422 | `range_reversed`, `range_too_long` on `to`; `invalid_date`, `date_in_future`, `date_too_early` on either |
+
+### As built in Slice 6 (3–4 December 2026, PRs #79–#81)
+
+Everything above was built as decided:
+
+```
+GET  /api/days?from=YYYY-MM-DD&to=YYYY-MM-DD  →  200 {"from", "to", "unit", "first_entry", "days": [...]}
+```
+
+| Piece | File | What it does |
+|---|---|---|
+| The range rule | `internal/fam/today.go`, `CheckRange` | At most `MaxRangeDays` (90), never reversed; R1–R8 (`fam-rules.md` §12.9) |
+| The query | `internal/db/queries/entries.sql`, `ListEntriesInRange` | Only the columns the graph and popup show; `BETWEEN` both ends; `EXPLAIN` as `madam_app` shows `Index Scan using entries_pkey` and no `Sort` |
+| The query string | `internal/api/days.go`, `rangeOf` | Only `from` and `to`, each exactly once, each through `acceptedDate`, then `fam.CheckRange`. A refused range never reaches the database |
+| The answer | `days.go`, `rangeFor` | No database: `fam.NewCycles` and the schedule once, then a walk over the dates. Rows are looked up by date, so nothing depends on their order |
+| Shared reads | `day_cycle.go`, `readCycleFacts`; `day.go`, `readAccountSettings` | Moved out of `readCycle` and `readDayAccount` unchanged, so one day and a range read the same facts. The range never calls `readEarlier` |
+
+**Details settled while building:**
+- **`disturbed` is false on a day without a reading,** though the tags
+  still come in `disturbances` (`fam-rules.md` §7, E18). The plan's
+  sentence said "the list isn't empty"; §7, the source of truth, says a
+  tag without a temperature is a gap, and #81 corrected the sentence.
+- **An on-time reading plots its raw value, in °F too.** 36.62 at 07:02
+  against 07:00 is on time (`fam-rules.md` §3.4), yet in °F its adjusted
+  value rounds to 97.91 against a raw 97.92. `adjusted` is `fam`'s answer,
+  the same in either unit, so 97.92 is plotted (`readingFor`). Found by
+  searching: 1,300 such readings between 36.00 and 36.99.
+- **An unknown parameter's name isn't echoed** in `field`: it is text from
+  the address.
+
+**Tests,** as `madam_app` where a database is needed: `TestEntriesInRange`
+and `TestEntriesInRangeAreIsolated` (the query: both ends, order, a gap's
+`NULL`s and empty list; A naming B gets nothing, and not A's own rows);
+`TestRangeRefuses` (18 cases against a store that fails if reached), no
+token, a database error, no `RequireUser`; `TestRangeFor` (no database:
+the whole answer for 7 days, AC-3's 36.50 at 07:01, late and early, E13,
+E15, E18, a fixed time changing inside the range, °F; expected numbers
+worked out in Python from §3.3's formula, not by running Go);
+`TestRangeSaveAndRead` (days saved through `PUT` read back exactly; **a
+pgx tracer counts the queries**, `SetUserID` and the five, at 1, 7 and 90
+days; B's days on the same dates leave A's answer byte for byte
+unchanged); `TestRangeNeedsAnOnboardedAccount`.
+
+**Measured** in `graph-real.mjs`, against `make docker-run` and the local
+database (§8): a 90-day `GET /api/days` took a median of **4.4–7.5 ms**
+over five runs of ten reads, less than one day's `GET`, which also runs
+`readEarlier`. Production, through Supabase's pooler, is not measured.
 
 ---
 
@@ -3095,8 +3144,9 @@ switch, 8 of the screen (run in the image). All caught.
 
 ### Decided in the Slice 6 plan (3 December 2026): the graph
 
-Decisions only; "as built" follows. The screen is `design-brief.md` §6.1,
-the popup §6.2; the data is §3's range.
+Built in Slice 6; each "As built" note below says what a PR built and
+found. The screen is `design-brief.md` §6.1, the popup §6.2; the data is
+§3's range.
 
 **Recharts 3.10.1 and `react-is` 19.3.1, exactly as the spike measured**
 (Pe'er). Looked up again on 2 December: 3.11.0 to 3.11.3 have shipped since
@@ -3325,6 +3375,14 @@ on.
   real server; AC-3, AC-10, AC-13 and AC-15; a start saved on the day
   screen renumbering the graph on return; and the median time of ten
   90-day requests, measured.
+
+*As built (by PR 9):* `chart.mjs` (added in PR 7; the chart alone on
+`/design`) has 129 checks, `graph.mjs` 112 and `graph-real.mjs` 35, at
+390 and 360px. The popup's swipes are real touch events
+(`Emulation.setTouchEmulationEnabled`), not synthetic pointer events.
+A phone's own Back button is the one thing headless Chrome can't press;
+`history.back()` stands in, and Pe'er pressed the real one on Android
+(11 December 2026).
 
 **The order of PRs,** one concern each, each deployable:
 1. these documents;
