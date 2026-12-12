@@ -6,6 +6,7 @@
 // only word them.
 
 import { OFFLINE, SESSION_REFUSED, TRY_AGAIN } from "./authText.ts";
+import type { CyclePage } from "./cyclePages.ts";
 import { formatDate } from "./date.ts";
 import {
   BLEEDING_OPTIONS,
@@ -64,6 +65,11 @@ export function homeLine(today: Day): string {
 
 // ---- the controls ----
 
+export const VIEW_LABEL = "Graph view";
+export const DATES = "Dates";
+export const CYCLE = "Cycle";
+export const PREVIOUS_CYCLE = "Previous cycle";
+export const NEXT_CYCLE = "Next cycle";
 export const PRESETS_LABEL = "Range in days";
 export const CUSTOM = "Custom";
 export const FROM = "From";
@@ -81,6 +87,40 @@ export function windowTitle(w: GraphWindow): string {
 export function windowLength(w: GraphWindow): string {
   const days = windowDays(w);
   return days === 1 ? "1 day" : `${days} days`;
+}
+
+// Cycle view's title, over its dates (docs/design-brief.md §6.1's table):
+// "Cycle 4", "Cycle 4, days 61 to 150" for a part of a long one, "Cycle ?
+// (start unknown)", "Before cycle 1", or "No cycle yet" when no start
+// follows.
+export function cycleTitle(page: CyclePage): string {
+  switch (page.kind) {
+    case "in_cycle": {
+      const name = `Cycle ${page.number}`;
+      if (page.part === null) {
+        return name;
+      }
+      const { from, to } = page.part;
+      return from === to
+        ? `${name}, day ${from}`
+        : `${name}, days ${from} to ${to}`;
+    }
+    case "unknown":
+      return "Cycle ? (start unknown)";
+    case "outside":
+      return page.ended ? "Before cycle 1" : "No cycle yet";
+  }
+}
+
+// cycleDates is the line under it: "04/10/2026 to 31/10/2026", or "to
+// today". The unknown-start cycle says only where it ends ("until
+// 07/08/2026"): her first entry is not its start. A part of one says both,
+// because they are the part's.
+export function cycleDates(page: CyclePage): string {
+  const end = page.open ? "today" : formatDate(page.window.to);
+  return page.kind === "unknown" && page.part === null
+    ? `until ${end}`
+    : `${formatDate(page.window.from)} to ${end}`;
 }
 
 // ---- the legend ----

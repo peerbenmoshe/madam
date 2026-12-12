@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 const t = await import("./graphText.ts");
 const { OFFLINE, SESSION_REFUSED, TRY_AGAIN } = await import("./authText.ts");
+const { cycleDates, cycleTitle } = t;
 
 const reading = (over = {}) => ({
   raw: 3662,
@@ -274,4 +275,86 @@ test("the popup's action: show the day, or add one", () => {
   );
   assert.equal(t.actionText(rangeDay({ entry: null })), "Add entry");
   assert.equal(t.CLOSE, "Close");
+});
+
+// ---- Cycle view's title ----
+
+test("Cycle view's titles and dates (design-brief.md §6.1's table)", () => {
+  const page = (changes) => ({
+    window: { from: "2026-10-04", to: "2026-10-31" },
+    kind: "in_cycle",
+    number: 3,
+    ended: true,
+    open: false,
+    part: null,
+    ...changes,
+  });
+  const cases = [
+    [page({}), "Cycle 3", "04/10/2026 to 31/10/2026"],
+    [
+      page({
+        number: 4,
+        window: { from: "2026-11-01", to: "2026-11-08" },
+        ended: false,
+        open: true,
+      }),
+      "Cycle 4",
+      "01/11/2026 to today",
+    ],
+    [
+      page({
+        number: 4,
+        window: { from: "2026-08-31", to: "2026-11-28" },
+        part: { from: 61, to: 150 },
+      }),
+      "Cycle 4, days 61 to 150",
+      "31/08/2026 to 28/11/2026",
+    ],
+    [
+      page({ part: { from: 1, to: 1 } }),
+      "Cycle 3, day 1",
+      "04/10/2026 to 31/10/2026",
+    ],
+    [
+      page({ kind: "unknown", number: null }),
+      "Cycle ? (start unknown)",
+      "until 31/10/2026",
+    ],
+    [
+      page({ kind: "unknown", number: null, ended: false, open: true }),
+      "Cycle ? (start unknown)",
+      "until today",
+    ],
+    // A part of it: the dates are the part's, not the cycle's.
+    [
+      page({ kind: "unknown", number: null, part: { from: 1, to: 28 } }),
+      "Cycle ? (start unknown)",
+      "04/10/2026 to 31/10/2026",
+    ],
+    [
+      page({ kind: "outside", number: null }),
+      "Before cycle 1",
+      "04/10/2026 to 31/10/2026",
+    ],
+    [
+      page({ kind: "outside", number: null, ended: false, open: true }),
+      "No cycle yet",
+      "04/10/2026 to today",
+    ],
+    // An earlier part of a long stretch that no start ends.
+    [
+      page({
+        kind: "outside",
+        number: null,
+        ended: false,
+        part: { from: 1, to: 28 },
+      }),
+      "No cycle yet",
+      "04/10/2026 to 31/10/2026",
+    ],
+  ];
+  for (const [p, title, dates] of cases) {
+    assert.equal(cycleTitle(p), title);
+    assert.equal(cycleDates(p), dates);
+  }
 });

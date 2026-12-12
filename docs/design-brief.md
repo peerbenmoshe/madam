@@ -352,7 +352,9 @@ an entry opens the nearest day with a reading, within about one column per
   | No cycle start at all, and not "I don't know" | No cycle yet | 01/07/2026 to today |
 
   The unknown-start cycle says "until", as in the mock: "01/07/2026 to …"
-  would read as a known start.
+  would read as a known start. When it is over 90 days long, each part says
+  both its dates, which are the part's. "No cycle yet" is the title of every
+  part of its stretch too, and a part of one day is "Cycle 4, day 1".
 - **Never fewer than 14 columns.** A cycle on day 3 would otherwise be
   three columns of 109px at 390px, and on day 1 one column would be the
   whole chart, shaded as today. So it starts at the left and fills up, as
