@@ -85,7 +85,7 @@ make db-down        # stop it (data kept); db-reset also deletes the data
 make image          # build the production image locally (docker-run also runs it)
 make deploy         # fallback: deploy the latest main from the laptop (CI deploys every merge)
 sh deploy/smoke-test.sh <url>   # routing, caching and headers of a running server (CI runs it on the image)
-make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day); needs `make docker-run` running
+make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day, graph, cycle); needs `make docker-run` running
 sh deploy/browser-check/run.sh "" onboarding.mjs  # one script only, without the real pass
 gh workflow run keepalive.yml --ref main   # run the Supabase keepalive by hand (it runs 4× a day by itself)
 gh run list --workflow keepalive.yml       # its runs; add --event schedule for the scheduled ones only
@@ -375,6 +375,17 @@ hand-edit generated code.
   address (the popup keeping a paged window) goes through `onBrowserMove`
   in `lib/router.ts`, whose listener is added when the module loads,
   before any screen's (measured in Slice 6).
+- **Cycle view's address names a date, never a cycle's number.**
+  `cycle=2026-10-04` means "the page holding this day", because an earlier
+  start renumbers the cycles and a start can be deleted. Every date from her
+  first day to today is on exactly one page (`lib/cyclePages.ts`): ask it
+  which page holds a day, and don't compare with starts (Slice 7).
+- **An open cycle has no end in `GET /api/cycles`.** The server doesn't know
+  her today, so `end` and `length` are null and the page fills in the
+  device's date.
+- **`cycle-real.mjs` needs an account with no rows,** because where her
+  cycles begin depends on every row she has. Only `make browser-check` runs
+  it, after deleting the test account's local rows a second time.
 - **A phone's date picker ignores `min` and `max`.** A computer's greys the
   dates out. `DateBox` enforces its own limits; the server must too.
 - **Auth email comes from the dashboard, not the code:** Gmail SMTP and the
@@ -476,6 +487,17 @@ Still open from Slice 5:
 - GET `/api/days/{date}` on production: six queries through the pooler.
   Locally the median is 8.6–11.9 ms (`docs/tech-stack.md` §3).
 - AC-8's statistics half: Slice 8 (`docs/build-order.md`).
+
+Still open from Slice 7:
+- `GET /api/cycles` on production: three queries through the pooler. Locally
+  the median is 7.1 ms (`docs/tech-stack.md` §3).
+- Cycle view on a real phone, Android or iPhone.
+
+Answered in Slice 7 (`docs/tech-stack.md` §3, §8): AC-18 to AC-23, with
+AC-12's graph half in AC-20, staged and against the real server; AC-16 for
+`GET /api/cycles`; Recharts draws a spare column as it draws a day without a
+reading; an account that answered "I don't know" end to end
+(`cycle-real.mjs`).
 
 Still open from Slice 6:
 - `GET /api/days` for 90 days on production: five queries through the
