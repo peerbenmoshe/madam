@@ -952,6 +952,11 @@ its days. The range answer marks starts only inside its own window.
 - **AC-16:** B's starts and entries leave A's answer byte for byte
   unchanged, as `madam_app`.
 
+*As built (PRs #98 and #99):* as decided. `internal/api/cycles.go` builds the
+answer in `cyclesFor`, without a database. The three queries run inside one
+`InUserTx`, counted by a pgx tracer. The local median is 7.1 ms over ten
+reads (6.0–12.9 ms), the built image and the local database.
+
 ---
 
 ## 4. Auth: Supabase Auth
@@ -3531,6 +3536,25 @@ once and the other real passes answer with a known start.
    page's edge until 8;
 8. the popup stepping out, and the real pass;
 9. the record.
+
+*As built (PRs #97–#105):*
+- **Spare columns:** Recharts draws a category without a point as it draws a
+  day without a reading, as assumed (PR #102). Each column is 1/14 of the
+  paper: 23.29px at 390px, 21.14px at 360px.
+- **Three-digit cycle days** are 21px wide and the labels were 19px apart at
+  the least, so from day 100 they ran together, in Dates view too. They are
+  now at least 24px apart, at whole steps of the dates' labels
+  (`design-brief.md` §6.1, PR #103).
+- **A page knows whether a later start ends its stretch** (`ended`). The
+  kind of day alone can't tell "Before cycle 1" from an earlier part of "No
+  cycle yet".
+- **`HomePage` keeps the last list of cycles** while it is read again, so ‹ ›
+  stay in place. A failed read says so in the chart's place, as for the
+  days.
+- **The browser checks:** `cycle.mjs` 74, `cycle-real.mjs` 23, and
+  `chart.mjs` 197 (129 before). `run.sh` runs `cycle-real.mjs` only when it
+  is named, as `make browser-check` does after its second delete.
+- **The bundle** is 730 kB (214 kB gzipped), 5 kB more than after Slice 6.
 
 ---
 

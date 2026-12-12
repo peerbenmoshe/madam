@@ -87,6 +87,9 @@ what it built to reuse (below)._
 _Amended in the Slice 7 plan (12 December 2026): Slice 7 is planned as nine
 PRs, without a migration, and gets acceptance criteria (below)._
 
+_Amended in Slice 7 (12 December 2026): Slice 7 is done. Slice 8 gains what
+it built to reuse (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -1005,6 +1008,25 @@ the order of the nine PRs), `fam-rules.md` (§5.4, §12.3), `design-brief.md`
 this slice: statistics and the cycles screen (Slice 8), the unit switch
 (Slice 9).
 
+**✅ Done (12 December 2026, PRs #97–#105, and this record).** Cycle view is
+on production: the Dates/Cycle toggle, one cycle at a time with ‹ ›, the
+days before the first start, long cycles in parts, and the popup stepping
+from one cycle into the next.
+- **AC-18 to AC-23 pass,** AC-12's graph half in AC-20 included, staged
+  (`cycle.mjs`) and against the real server (`cycle-real.mjs`, with an
+  account that answered "I don't know"). The real pass also sees AC-8's
+  renumbering in `GET /api/cycles`. "Before cycle 1" is checked staged and
+  in Go, not in the real pass, whose account has an unknown start.
+- **AC-16 holds** for `GET /api/cycles`: B's starts and entries leave A's
+  answer byte for byte unchanged. As `madam_app`, locally and in CI.
+- **Built in the planned order,** with no migration, no new query, no new
+  dependency and no production round. One PR joined: from day 100 the Day
+  row's labels ran together (#103), seen in a screenshot of PR 7's screen.
+  It was true of Dates view since Slice 6.
+- **Merged by Claude,** one at a time, as Pe'er allowed for this slice.
+- **Still open:** `GET /api/cycles` on production (a median of 7.1 ms
+  locally, three queries); Cycle view on a real phone.
+
 ### Slice 8 — Cycles and stats
 
 The stats screen: current cycle, the four statistics with "based on N cycles"
@@ -1017,6 +1039,21 @@ cycle list (`design-brief.md` §6.4).
 change the statistics shown, and Slice 5 could check that only in `fam`
 (C10's lengths) and on the day screen's title. Check it here through the
 stats endpoint and screen.
+
+*From Slice 7, as built* (`tech-stack.md` §3, §8):
+- **`GET /api/cycles`** already answers every cycle's number, start, end
+  and length, and the days before the first one. The statistics join it as
+  one more field; the cycle list needs nothing new.
+- **A cycle opens on the graph** at `/?view=cycle&cycle=<its start>`
+  (`graphPath` in `lib/routes.ts`). The page finds the cycle holding that
+  date, so a link outlives a renumbering.
+- **The current cycle has no `end` and no `length`:** the server doesn't
+  know her today. The page counts its days so far from the device's date.
+- **The cycles' words** are in `lib/graphText.ts` (`cycleTitle`,
+  `cycleDates`), written for one page of the graph, a part included.
+- **`cycle-real.mjs`** starts from an account with no rows, and
+  `make browser-check` deletes them just before it. A real pass for the
+  statistics needs the same.
 
 ### Slice 9 — Settings and account
 

@@ -1494,3 +1494,81 @@ window, so moving to another cycle is a second kind of window
 (`build-order.md`, Slice 7). A cycle can be longer than the 90-day cap.
 Moving Recharts past 3.10.1 is a PR of its own. `CLAUDE.md` is still due
 its trim, in its own PR.
+
+---
+
+## Slice 7 — Cycle view (12 December 2026, PRs #97–#105)
+
+The graph's second view: one cycle at a time. The plan is in `tech-stack.md`
+(§3, §8), `design-brief.md` (§6.1) and `fam-rules.md` (§5.4).
+
+**Decided:**
+- **Every date is on exactly one page.** The cycles follow each other
+  without a hole, and one stretch at most comes before them. Cutting that
+  into pages once (`lib/cyclePages.ts`) turned the address, ‹ ›, the popup's
+  steps and a start that moved into the same question: which page holds this
+  day?
+- **The address names a date, not a cycle's number.** An earlier start
+  renumbers every cycle after it, and a start can be deleted. A date
+  survives both.
+- **The server never says "today".** An open cycle has no end in
+  `GET /api/cycles`, and the page ends it with the device's date.
+- **A cycle over 90 days is shown in parts,** counted back from its last day.
+  The 90-day cap stays.
+- **Pe'er let Claude merge this slice's PRs,** one at a time, each after its
+  checks and the deploy before it. It covers this slice only.
+
+**Surprise: the screenshot found what the checks didn't.** `cycle.mjs`
+passed on its first full run. Then the picture of a 150-day cycle showed the
+Day row as "102108114120…", with "150" cut at the phone's edge. The chart's
+check does look for overlapping labels, but no made-up cycle had ever gone
+past day 99. `/design` has a 150-day cycle now, and every range is checked
+at the phone's edge.
+
+**Surprise: a check that passed on Thursdays only.** One of `graph.mjs`'s
+checks measured the longest weekday, "Wednesday", on *yesterday's* popup, so
+it could pass only on a Thursday. This slice was built on a Saturday, and it
+failed. It now looks for her latest Wednesday.
+
+**Surprise: a check in the code that did nothing.** `pagesOf` skipped a
+cycle that starts after the device's today. Removing the check changed no
+answer, because a stretch that ends before it begins is already cut into no
+parts. The breakage that "survived" was the proof, and the check was
+removed.
+
+**Mistakes of mine worth keeping:**
+- **Two of the new chart checks were wrong, not the chart:** they looked for
+  column lines at 60 days, where the paper has none by design.
+- **A new check in the middle of `chart.mjs` reloaded the page,** which
+  reset the switch a later picture depended on. A changed picture gave it
+  away. The new checks are at the end now.
+
+**Verified rather than assumed:**
+- **AC-18 to AC-23,** staged and against the real server, and **AC-16** for
+  the new endpoint, as `madam_app`.
+- **58 deliberate breakages,** from the PR records, each compiled or
+  type-checked first. **56 are caught.** The other two are explained: the
+  check that did nothing (removed), and keeping the named cycle when going to
+  Dates (equivalent: a Dates address never carries one).
+- **In a browser,** against the built image: 854 checks in eleven scripts,
+  all passing, against 689 in nine after Slice 6. Frontend unit tests grew
+  from 173 to 205.
+- **`GET /api/cycles`:** three queries, counted; a median of 7.1 ms locally.
+
+**Lessons:**
+- **Look at the picture even when every check passes.** A check finds only
+  what its data can show.
+- **Made-up data needs the extremes the rules allow.** A cycle has no
+  maximum length, so one of the samples must be long.
+- **A check must not depend on the day it runs.**
+
+**Not done, and known:**
+- Cycle view on a real phone, Android or iPhone. A desktop's headless Chrome
+  has checked it at 390 and 360px.
+- `GET /api/cycles` on production, through Supabase's pooler.
+- Everything still open from Slices 2 to 6 (`CLAUDE.md`'s list).
+
+**Carried forward:** Slice 8 adds the statistics to `GET /api/cycles` and
+opens a cycle at `/?view=cycle&cycle=<its start>` (`build-order.md`,
+Slice 8). It carries AC-8's statistics half. `CLAUDE.md` is still due its
+trim, in its own PR.

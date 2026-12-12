@@ -335,7 +335,8 @@ an entry opens the nearest day with a reading, within about one column per
 - **"Add today's entry"** opens the day screen, and coming back shows the
   graph where it was, read again.
 
-**In Slice 7: Cycle view** (planned 12 December 2026, approved by Pe'er;
+**In Slice 7: Cycle view** (planned and built 12 December 2026, approved by
+Pe'er;
 `tech-stack.md` §3 and §8):
 - **The toggle** sits at the left of ⓘ's row, as in the mock. In Cycle view
   the presets' row goes, and ‹ › have the cycles. While the cycles are read, the
