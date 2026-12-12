@@ -8,7 +8,8 @@
 // raw readings and the legend (AC-15, AC-3), the markers for readings off
 // the scale, taps, the keyboard, and a colour audit: every fill and stroke
 // is one of the design's tokens. Last, Cycle view's fourteen columns at
-// least (Slice 7): cycles of 1, 3, 28 and 60 days.
+// least, and its three-digit days (Slice 7): cycles of 1, 3, 28, 60 and
+// 150 days.
 //
 //   node chart.mjs <folder for screenshots> [BASE]
 import { spawn } from "node:child_process";
@@ -111,9 +112,9 @@ ws.addEventListener("message", (m) => {
 
 const SECTION = `[...document.querySelectorAll("h2")].find((h) => h.textContent === "Graph").parentElement`;
 const CYCLE_SECTION = `[...document.querySelectorAll("h2")].find((h) => h.textContent === "Cycle view").parentElement`;
-async function showDays(n, section = SECTION) {
+async function showDays(n, section = SECTION, columns = n) {
   await js(`[...(${section}).querySelectorAll('[role="radiogroup"] label')].find((l) => l.textContent.trim() === "${n}").click()`);
-  await waitFor(`(${section}).querySelectorAll("[data-column]").length === ${n}`, `${n} columns`);
+  await waitFor(`(${section}).querySelectorAll("[data-column]").length === ${columns}`, `${columns} columns`);
   await sleep(100);
 }
 async function key(name, code, keyCode) {
@@ -190,7 +191,15 @@ const measure = (section) => `(() => {
       inside: !t || (t.top >= plotTop && t.bottom <= plotBottom) });
   }
   const rows = {};
+  // No label passes the phone's edge: one that would, in a narrow last
+  // column, is moved left instead, so it is off its column's centre.
+  let labelsEnd = 0;
+  const phone = document.querySelector("main").getBoundingClientRect().right;
   for (const e of root.querySelectorAll("[data-row][data-date]")) {
+    if (e.tagName === "text") {
+      labelsEnd = Math.max(labelsEnd, box(e).right);
+      if (centre(e.dataset.date) + box(e).width / 2 > phone - 1) continue;
+    }
     rows[e.dataset.row] = Math.max(rows[e.dataset.row] ?? 0, Math.abs(mid(e) - centre(e.dataset.date)));
   }
   // The line: every vertex of every run is the centre of a dot.
@@ -222,7 +231,7 @@ const measure = (section) => `(() => {
     dots: r(dots), rows: Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, r(v)])),
     runs: paths.length, vertices, offDot: r(offDot), markers,
     starts: starts.map(r), today: t ? [r(t.left - tc.left), r(t.width - tc.width)] : null,
-    overlaps, letters: [...svg.querySelectorAll("text")].filter((e) => /^[CMS]$/.test(e.textContent)).length,
+    overlaps, labelsEnd: r(labelsEnd), letters: [...svg.querySelectorAll("text")].filter((e) => /^[CMS]$/.test(e.textContent)).length,
     secretions: svg.querySelectorAll("[data-row=secretion]").length,
     scroll: document.documentElement.scrollWidth - innerWidth,
   };
@@ -284,7 +293,7 @@ try {
       check(`${at}: today's shading is today's column`, m.today && near(Math.abs(m.today[0])) && near(Math.abs(m.today[1])), JSON.stringify(m.today));
       check(`${at}: no labels overlap, temperatures included`, m.overlaps.date === 0 && m.overlaps.day === 0 && m.overlaps.temperature === 0, JSON.stringify(m.overlaps));
       check(`${at}: a letter on each secretion mark at 17px a column or more, none below`, m.letters === (m.cw >= 17 ? m.secretions : 0), `${m.cw}px, ${m.letters} letters, ${m.secretions} marks`);
-      check(`${at}: nothing wider than the phone`, m.scroll <= 0, `${m.scroll}px too wide`);
+      check(`${at}: nothing wider than the phone, and no label cut at its edge`, m.scroll <= 0 && m.labelsEnd <= width, `${m.scroll}px too wide, labels to ${m.labelsEnd}`);
       // Off the scale (35.80–37.50 at most): 06/11's fever at 38.40, and at
       // 90 days 28/08 at 35.60 and 05/09's disturbed fever at 38.90 too.
       // The value is written from 17px a column.
@@ -415,10 +424,12 @@ try {
   for (const width of [390, 360]) {
     await S("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
     await goto("/design");
-    for (const n of [1, 3, 28, 60]) {
-      await showDays(n, CYCLE_SECTION);
+    for (const cycle of [1, 3, 28, 60, 150]) {
+      // Over 90 days, the latest 90: days 61 to 150, without the start.
+      const n = Math.min(cycle, 90);
+      await showDays(cycle, CYCLE_SECTION, n);
       const m = await js(measure(CYCLE_SECTION));
-      const at = `a cycle of ${n} at ${width}px`;
+      const at = `a cycle of ${cycle} at ${width}px`;
       // The paper's upright lines, left to right: every column's left edge
       // and the plot's right one. And what is written past the last day.
       const paper = await js(`(() => { const root = ${CYCLE_SECTION};
@@ -436,9 +447,13 @@ try {
         && near(Math.abs(m.cw - ((n < 14 ? paper.right : paper.end) - paper.first) / slots), 0.02), `${m.cw}px, ${JSON.stringify(paper)}`);
       check(`${at}: every dot and row mark centred in its column`, near(m.dots) && Object.values(m.rows).every((v) => near(v)), JSON.stringify([m.dots, m.rows]));
       check(`${at}: the line passes through the dots, and one reading has none`, n === 1 ? m.vertices === 0 : m.vertices > 0 && near(m.offDot), `${m.vertices} vertices, ${m.offDot}px off`);
-      check(`${at}: its start line on day 1's left edge, today's shading on today`, m.starts.length === 1 && near(m.starts[0])
+      check(`${at}: its start line on day 1's left edge, today's shading on today`, (cycle > 90 ? m.starts.length === 0 : m.starts.length === 1 && near(m.starts[0]))
         && m.today && near(Math.abs(m.today[0])) && near(Math.abs(m.today[1])), JSON.stringify([m.starts, m.today]));
-      check(`${at}: no labels overlap, nothing wider than the phone`, Object.values(m.overlaps).every((v) => v === 0) && m.scroll <= 0, JSON.stringify([m.overlaps, m.scroll]));
+      check(`${at}: no labels overlap, nothing wider than the phone, no label cut at its edge`, Object.values(m.overlaps).every((v) => v === 0) && m.scroll <= 0 && m.labelsEnd <= width, JSON.stringify([m.overlaps, m.scroll, m.labelsEnd]));
+      if (cycle === 150) {
+        const days = await js(`[...(${CYCLE_SECTION}).querySelectorAll('[data-row="day"]')].map((e) => e.textContent)`);
+        check(`${at}: days every 12th, back from 150`, days.join(" ") === "66 78 90 102 114 126 138 150", days.join(" "));
+      }
       check(`${at}: nothing is written or marked past the last day`, paper.past === 0, `${paper.past} marks`);
       if (n < 14) {
         check(`${at}: the spare columns are ruled like the others`, paper.lines === 15, `${paper.lines} lines`);
@@ -453,7 +468,7 @@ try {
         check(`${at}: a tap on a spare column opens nothing`, await js(`(${CYCLE_SECTION}).querySelector("[data-selected]") === null`));
       }
       if (width === 390) {
-        await shotInView(`p-chart-cycle-${n}`, `(${CYCLE_SECTION}).querySelector(".bg-sheet")`);
+        await shotInView(`p-chart-cycle-${cycle}`, `(${CYCLE_SECTION}).querySelector(".bg-sheet")`);
       }
     }
   }

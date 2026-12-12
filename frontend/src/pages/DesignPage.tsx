@@ -24,7 +24,7 @@ import {
 } from "../lib/date.ts";
 import { cycleStartMessage } from "../lib/dayText.ts";
 import type { Day } from "../lib/dayText.ts";
-import { MIN_CYCLE_COLUMNS } from "../lib/graph.ts";
+import { MAX_DAYS, MIN_CYCLE_COLUMNS } from "../lib/graph.ts";
 import type { Range as DaysRange, RangeDay } from "../lib/graph.ts";
 
 // /design: every shared component of docs/design-brief.md §5 in one place,
@@ -700,22 +700,28 @@ function graphWindow(days: number): DaysRange {
 }
 
 // A current cycle of this many days, ending on the same "today": the
-// first days, an ordinary length, and a long one.
+// first days, an ordinary length, a long one, and one over 90 days, which
+// shows its last part: days 61 to 150.
 const CYCLE_DAYS = [
   { value: "1", label: "1" },
   { value: "3", label: "3" },
   { value: "28", label: "28" },
   { value: "60", label: "60" },
+  { value: "150", label: "150" },
 ] as const;
 type CycleDays = (typeof CYCLE_DAYS)[number]["value"];
 
 function cycleWindow(length: number): DaysRange {
-  const from = addDays(GRAPH_TODAY, 1 - length);
+  const start = addDays(GRAPH_TODAY, 1 - length);
+  const shown = Math.min(length, MAX_DAYS);
+  const from = addDays(GRAPH_TODAY, 1 - shown);
   return {
     from,
     to: GRAPH_TODAY,
     unit: "celsius",
     first_entry: "2026-08-11",
-    days: Array.from({ length }, (_, i) => graphDay(addDays(from, i), [from])),
+    days: Array.from({ length: shown }, (_, i) =>
+      graphDay(addDays(from, i), [start]),
+    ),
   };
 }

@@ -240,6 +240,8 @@ export function swipeStep(dx: number, dy: number): -1 | 1 | null {
 export const FULL_COLUMN = 17;
 // Thinned labels are at least this far apart, centre to centre.
 export const LABEL_SPACING = 19;
+// …and this far in the Day row once it has a three-digit day, 21px wide.
+export const WIDE_LABEL_SPACING = 24;
 
 export type Density = {
   // Every k-th label shows, counting back from the last day.
@@ -278,11 +280,15 @@ export function density(columnWidth: number): Density {
   };
 }
 
-// dateLabels says which columns show their date: every k-th, counting back
-// from the last, so the newest day always has its label.
+// everyKth marks every k-th column, counting back from the last, so the
+// newest day always has its label.
+function everyKth(k: number, days: number): boolean[] {
+  return Array.from({ length: days }, (_, i) => (days - 1 - i) % k === 0);
+}
+
+// dateLabels says which columns show their date.
 export function dateLabels(days: number, columnWidth: number): boolean[] {
-  const { every } = density(columnWidth);
-  return Array.from({ length: days }, (_, i) => (days - 1 - i) % every === 0);
+  return everyKth(density(columnWidth).every, days);
 }
 
 // What the Day row shows in one column.
@@ -296,14 +302,23 @@ export type CycleMark = "one" | "label" | null;
 // label closer to it than LABEL_SPACING is hidden, or the circle would
 // cover it (measured in the rows spike at 90 days; Pe'er, 6 December
 // 2026). At full width nothing is thinned and nothing overlaps.
+//
+// With a day of 100 or more in view the labels are thinned further, to
+// WIDE_LABEL_SPACING, by whole steps of the dates', so each still has its
+// date above it.
 export function cycleMarks(
   cycles: readonly CycleDay[],
   columnWidth: number,
 ): CycleMark[] {
-  const shown = dateLabels(cycles.length, columnWidth);
+  const { every } = density(columnWidth);
+  const wide = cycles.some((c) => c.kind === "in_cycle" && c.day >= 100);
+  const step = wide
+    ? every * Math.ceil(WIDE_LABEL_SPACING / (every * columnWidth))
+    : every;
+  const shown = everyKth(step, cycles.length);
   const isOne = (c: CycleDay) => c.kind === "in_cycle" && c.day === 1;
   const ones = cycles.flatMap((c, i) => (isOne(c) ? [i] : []));
-  const thinned = density(columnWidth).every > 1;
+  const thinned = step > 1;
   const nearOne = (i: number) =>
     ones.some((o) => Math.abs(i - o) * columnWidth < LABEL_SPACING);
   return cycles.map((c, i) => {
