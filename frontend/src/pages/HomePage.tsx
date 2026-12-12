@@ -114,10 +114,12 @@ function useReadAgain(): number {
 export function HomePage({ today, onNotOnboarded }: Props) {
   const search = useSearch();
   // What the address names: the window, and the popup's day or null.
-  const shown: GraphAddress = useMemo(
-    () => graphOfAddress(search, today),
-    [search, today],
-  );
+  const shown: GraphAddress = useMemo(() => {
+    const read = graphOfAddress(search, today);
+    // Until this screen draws Cycle view (Slice 7, PR 7), its address is
+    // the Dates graph.
+    return read.view === "cycle" ? graphOfAddress("", today) : read;
+  }, [search, today]);
   const { window: w, custom } = shown;
   // A new address in place of this one. The entry keeps what it says
   // about coming from the graph, so closing the popup still goes back.
@@ -127,7 +129,7 @@ export function HomePage({ today, onNotOnboarded }: Props) {
       fromGraph: cameFromGraph(),
     });
   const go = (window: GraphWindow, isCustom: boolean) =>
-    replace({ window, custom: isCustom, day: null });
+    replace({ ...shown, window, custom: isCustom, day: null });
 
   // The address bar says what is shown: an address the page couldn't use
   // becomes the one it shows instead.
@@ -222,7 +224,8 @@ export function HomePage({ today, onNotOnboarded }: Props) {
   const step = (direction: -1 | 1) => {
     if (shown.day === null) return;
     const next = stepDay(w, shown.day, direction, today, firstEntry);
-    if (next !== null) replace({ window: next.window, custom, day: next.day });
+    if (next !== null)
+      replace({ ...shown, window: next.window, day: next.day });
   };
   // Back to the graph without it: the entry under it when it was opened
   // here, or else this address without its day.

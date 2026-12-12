@@ -85,8 +85,10 @@ const { graphOfAddress, graphPath } = await import("./routes.ts");
 
 const G_TODAY = "2026-11-08";
 const at = (from, to, custom = false, day = null) => ({
+  view: "dates",
   window: { from, to },
   custom,
+  cycle: null,
   day,
 });
 const DEFAULT = at("2026-10-26", G_TODAY);
@@ -132,6 +134,82 @@ test("graphOfAddress reads back what graphPath writes", () => {
   for (const a of addresses) {
     const path = graphPath(a, G_TODAY);
     assert.deepEqual(graphOfAddress(path.slice(1), G_TODAY), a, path);
+  }
+});
+
+// ---- Cycle view ----
+
+const inCycle = (cycle = null, day = null, dates = DEFAULT) => ({
+  ...dates,
+  view: "cycle",
+  cycle,
+  day,
+});
+
+test("graphPath writes Cycle view, after the Dates window it returns to", () => {
+  assert.equal(graphPath(inCycle(), G_TODAY), "/?view=cycle");
+  assert.equal(
+    graphPath(inCycle("2026-10-04"), G_TODAY),
+    "/?view=cycle&cycle=2026-10-04",
+  );
+  assert.equal(
+    graphPath(inCycle("2026-10-04", "2026-10-20"), G_TODAY),
+    "/?view=cycle&cycle=2026-10-04&day=2026-10-20",
+  );
+  assert.equal(
+    graphPath(inCycle(null, null, at("2026-10-10", G_TODAY)), G_TODAY),
+    "/?days=30&view=cycle",
+  );
+  // Dates view never writes a cycle, whatever the state holds.
+  assert.equal(graphPath({ ...DEFAULT, cycle: "2026-10-04" }, G_TODAY), "/");
+});
+
+test("graphOfAddress reads Cycle view back", () => {
+  for (const a of [
+    inCycle(),
+    inCycle("2026-10-04"),
+    inCycle(null, "2026-11-05"),
+    inCycle("2026-07-01", "2026-07-03"),
+    inCycle("2026-10-04", null, at("2026-10-12", "2026-10-25")),
+    inCycle(null, null, at("2026-10-01", "2026-10-30", true)),
+  ]) {
+    const path = graphPath(a, G_TODAY);
+    assert.deepEqual(graphOfAddress(path.slice(1), G_TODAY), a, path);
+  }
+});
+
+test("in Cycle view the popup's day needs no window: the page finds its cycle", () => {
+  const read = (search) => graphOfAddress(search, G_TODAY).day;
+  // Outside the Dates window beside it, which hides it in Dates view.
+  assert.equal(read("?view=cycle&day=2026-07-03"), "2026-07-03");
+  assert.equal(read("?day=2026-07-03"), null);
+  assert.equal(read("?view=cycle&day=2026-11-09"), null); // tomorrow
+  assert.equal(read("?view=cycle&day=2026-02-30"), null);
+});
+
+test("a cycle the page can't use is the current one", () => {
+  for (const search of [
+    "?view=cycle&cycle=4", // a number is not a date
+    "?view=cycle&cycle=2026-11-09", // tomorrow
+    "?view=cycle&cycle=2026-02-30",
+    "?view=cycle&cycle=1999-12-31", // before the floor
+    "?view=cycle&cycle=",
+    "?view=cycle&cycle=2026-10-04&cycle=2026-10-05",
+  ]) {
+    assert.deepEqual(graphOfAddress(search, G_TODAY), inCycle(), search);
+  }
+});
+
+test("any other view is Dates, and a cycle without its view is ignored", () => {
+  for (const search of [
+    "?view=dates",
+    "?view=Cycle",
+    "?view=",
+    "?view=cycle&view=cycle",
+    "?cycle=2026-10-04",
+    "?view=dates&cycle=2026-10-04",
+  ]) {
+    assert.deepEqual(graphOfAddress(search, G_TODAY), DEFAULT, search);
   }
 });
 
