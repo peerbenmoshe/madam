@@ -30,6 +30,10 @@ never edits and shows Timing only when adjusted, and its date is
 1.125rem. §9's rows and swipe notes are settled, and §10's item on the
 rows is closed._
 
+_Amended in the Slice 7 plan (12 December 2026): §6.1 says what Cycle view
+shows, its titles, its 14-column minimum and how the toggle behaves; §6.2
+where the popup's ‹ stops there._
+
 This file is the **source of truth for how Madam looks and how its screens
 behave to the touch**. `spec-v1.md` says what the app does, and
 `fam-rules.md` says how each rule computes. Where this file and the mock
@@ -296,7 +300,8 @@ Cycle 4, day 8. Nothing logged yet today.
     future date and a start before the first entry. The arrows page a
     custom range by its own length.
 - **Cycle view:** ‹ › around "Cycle 4" and its dates ("01/11/2026 to
-  today"). The unknown-start cycle is "Cycle ? (start unknown)".
+  today"). The unknown-start cycle is "Cycle ? (start unknown)". Planned
+  for Slice 7, below.
 
 **Taps:** a column is the tap target, full height. **At 17px or wider it
 opens exactly that day,** including empty days. Narrower, a column without
@@ -326,6 +331,39 @@ an entry opens the nearest day with a reading, within about one column per
 - **"Add today's entry"** opens the day screen, and coming back shows the
   graph where it was, read again.
 
+**In Slice 7: Cycle view** (planned 12 December 2026, approved by Pe'er;
+`tech-stack.md` §3 and §8):
+- **The toggle** sits at the left of ⓘ's row, as in the mock. In Cycle view
+  the presets' row goes, and ‹ › have the cycles.
+- **Choosing Cycle always opens the current cycle** (`spec-v1.md` §9.1).
+  Choosing Dates returns to the range she left, its preset included.
+- **The view is in the address and nowhere else.** Opening the app shows
+  Dates. Rejected: remembering it per device, as "Show raw readings" is,
+  because `/` would then mean two things. Settings (Slice 9) may revisit it.
+- **The titles,** name over dates:
+
+  | Page | Name | Dates |
+  |---|---|---|
+  | A finished cycle | Cycle 3 | 04/10/2026 to 31/10/2026 |
+  | The current cycle | Cycle 4 | 01/11/2026 to today |
+  | Part of a long cycle | Cycle 4, days 61 to 150 | 31/08/2026 to 28/11/2026 |
+  | The unknown-start cycle | Cycle ? (start unknown) | until 07/08/2026 |
+  | Days before a known first start | Before cycle 1 | 01/07/2026 to 07/08/2026 |
+  | No cycle start at all, and not "I don't know" | No cycle yet | 01/07/2026 to today |
+
+  The unknown-start cycle says "until", as in the mock: "01/07/2026 to …"
+  would read as a known start.
+- **Never fewer than 14 columns.** A cycle on day 3 would otherwise be
+  three columns of 109px at 390px, and on day 1 one column would be the
+  whole chart, shaded as today. So it starts at the left and fills up, as
+  on her paper chart. The spare columns are empty paper: no date, no label,
+  no tap. From day 15 the columns narrow by one a day.
+- **No other density rule.** An ordinary cycle is drawn like the 30-day
+  range: full detail (letters, every label) fits up to 19 days at 390px and
+  17 at 360px; a 28-day cycle has columns of 11.6px and 10.6px.
+- **No days at all,** a new account that answered "I don't know": "No cycle
+  yet", and the paper with today's column.
+
 ### 6.2 The day popup
 
 - **One fixed height on every day:** `min(88%, max(56%, 440px))` of the
@@ -347,7 +385,9 @@ an entry opens the nearest day with a reading, within about one column per
   and ← → on a keyboard.
 - **Stepping past the edge of the graph pages the graph,** with the same
   paging as the arrows. In Cycle view it moves to the cycle holding that
-  day.
+  day, and Close stays on it. *Planned for Slice 7:* there ‹ stops at the
+  first day the view can show, which is her first cycle start when that is
+  before her first entry.
 
 **In Slice 6** (planned 3 December 2026, built 11 December;
 `tech-stack.md` §8):

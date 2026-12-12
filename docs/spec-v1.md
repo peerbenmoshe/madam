@@ -33,6 +33,10 @@ _Amended in the Slice 6 plan (3 December 2026):_
 _Amended in Slice 6 (12 December 2026):_
 - _§9.3: the day popup **only shows a day**; editing stays on the day entry screen (Pe'er, 9 December 2026)._
 
+_Amended in the Slice 7 plan (12 December 2026), approved by Pe'er:_
+- _§9.1 says what Cycle view shows beyond an ordinary cycle: **a cycle over 90 days in parts**, and **the days before a known first start** as the earliest page. §9.3 says where the popup goes when it leaves the cycle shown._
+- _§12 gains **AC-18 to AC-23**: Cycle view had no criteria._
+
 ## 1. Purpose
 
 A mobile-friendly web app that replaces a paper FAM/BBT chart. v1 covers recording daily data, charting temperatures, and showing cycle-length statistics. It gives **no fertility verdicts** (interpretation level B).
@@ -188,8 +192,11 @@ The user toggles between two views. **In both views, the X axis shows the date a
   - **‹ › arrows page by the whole range** (a 14-day view moves 14 days). The next arrow stops at today, and the previous one stops at the first entry, so a page never starts before it. A custom range pages by its own length;
   - cycle starts are drawn as vertical lines.
 - **Cycle view:**
-  - shows one cycle;
-  - opens on the current cycle, with previous/next navigation to other cycles.
+  - shows one cycle, from its day 1 to the day before the next day 1, or to today;
+  - opens on the current cycle, with previous/next navigation to other cycles;
+  - **a cycle longer than 90 days is shown in parts of at most 90 days,** because a range of days is capped there. The parts count back from the cycle's last day, so the current cycle opens on its latest 90 days. Previous/next walk the parts before they leave the cycle;
+  - **the earliest page is the days before the first cycle start,** from the first entry, when there are any. It is the unknown-start cycle ("?") if onboarding said "I don't know", and otherwise "Before cycle 1" with blank cycle days: no cycle, but nothing she logged is hidden;
+  - the choice between the two views is not remembered: opening the app shows the date view.
 
 ### 9.2 Dots and lines
 
@@ -214,7 +221,7 @@ Note that the last two are different holes: a disturbed day is stepped over, a m
   - a note when a cycle starts on that day;
   - a **"Show day"** button that opens the day entry screen ("Add entry" on a day without one).
 - **The popup only shows a day; it never edits one.** Entering and editing stay on the day entry screen, which "Show day" opens (`design-brief.md` §6.2 has the reasons).
-- **‹ › arrows in the popup step one calendar day** at a time, including days without an entry, from the first entry up to today. Swiping sideways does the same. When a step leaves the visible range, the graph pages with it.
+- **‹ › arrows in the popup step one calendar day** at a time, including days without an entry, from the first entry up to today. Swiping sideways does the same. When a step leaves the visible range, the graph pages with it. In Cycle view it moves to the cycle holding that day, and the first day that view can show is where ‹ stops: a cycle start can be earlier than the first entry.
 - The popup has **one height on every day**, so the arrows and buttons stay in place while stepping. Longer days scroll in the middle, under a fixed top (date, cycle-start note, temperature).
 
 ## 10. Cycles and stats screen
@@ -259,6 +266,12 @@ These are a starting set; more get written per feature during the build. The pre
 - **AC-15 Ghost toggle.** Given an adjusted reading, then no ghost dot appears until the user turns on "show raw readings."
 - **AC-16 Isolation.** Given two accounts, no API request from user A can read or change user B's data. This is tested twice: once through the API, and once directly against the database as the application role, to prove Row Level Security is active rather than merely enabled (`docs/fam-rules.md` §12.7).
 - **AC-17 Impossible temperature.** When a temperature outside 20.00–50.00 °C reaches the API, then it is rejected with a readable message and never reaches the database constraint.
+- **AC-18 Cycle view opens on the current cycle.** Given the latest cycle start is 1 November (cycle 4) and today is 8 November, when the user chooses Cycle, then the graph shows 1 to 8 November as cycle days 1 to 8, titled "Cycle 4" and "01/11/2026 to today", and the next arrow is off.
+- **AC-19 Between cycles.** Given cycle 3 starts 4 October and cycle 4 starts 1 November, when the user goes back from cycle 4, then the graph shows 4 to 31 October, days 1 to 28, whole; the next arrow returns to cycle 4. The previous arrow is off on the earliest page.
+- **AC-20 "?" and blank.** Given "I don't know" at onboarding, then the days before the first cycle start are the page "Cycle ? (start unknown)" and every cycle day on it is "?" (the graph half of AC-12). Given a known start, then entries before it are the page "Before cycle 1" and their cycle days are blank.
+- **AC-21 Long cycle.** Given a cycle of more than 90 days, then every one of its days can be reached in Cycle view, and the page never asks for more than 90 days at once.
+- **AC-22 Stepping out of the cycle.** Given Cycle view with the day popup open on day 1 of cycle 4, when the user steps to the day before, then the view shows cycle 3 and the popup its last day. Closing the popup leaves the view on cycle 3.
+- **AC-23 Renumbering.** Given Cycle view, when the user marks a cycle start through "Show day" and comes back, then the cycles' titles, dates and cycle days are recomputed.
 
 ## 13. Non-goals for v1
 

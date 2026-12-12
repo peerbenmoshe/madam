@@ -26,6 +26,10 @@ on a day without a temperature is a gap); §9.1 gains the 90-day cap on a
 range of dates, with vectors R1–R8 (§12.9); §12.14 gains the line's vectors
 L1–L9._
 
+_Amended in the Slice 7 plan (12 December 2026): §5.4 defines the days
+before the first cycle start, which Cycle view shows as one page; §12.3
+gains vectors C18a–C18h._
+
 ---
 
 ## 1. Provenance and honesty
@@ -276,6 +280,27 @@ If onboarding gave a known start date, entries dated **before** the first known
 cycle start belong to no cycle at all. Their cycle day is **blank**, not `?` —
 blank means "outside any cycle", `?` means "inside a cycle whose start we don't
 know". They are two different states and must display differently.
+
+### 5.4 The days before the first start
+
+*Added in the Slice 7 plan (12 December 2026).* Cycle view pages through
+everything she has logged, so it needs the days no known cycle covers as one
+stretch. There is at most one:
+
+```
+exists  ⇔  she has entries, and she has no cycle start
+           or her first entry is before her first start
+from    =  her first entry
+to      =  the day before her first start; open (up to today) with no start
+kind    =  unknown  if onboarding said "I don't know" (§5.2, the
+                    unknown-start cycle itself)
+           outside  otherwise (§5.3, no cycle)
+```
+
+Every day in it has the same kind, the one `cycle_day` gives (§5.2, §5.3), so
+this is a way to look at those two sections and not a third rule. Together
+with the known cycles it covers every date from the earliest of her first
+entry and her first start up to today, once each and without a hole.
 
 ---
 
@@ -682,6 +707,21 @@ before.
 | C17a | Mark 1 Dec (before her first entry) as a start; cycle day of 10 Dec | day 10 of cycle 1: no unknown-start cycle is left |
 | C17b | The same; cycle day of 30 Nov | blank, no cycle |
 | C17c | The same; number of the cycle starting 1 Jan | 2 |
+
+Added in the Slice 7 plan (12 December 2026): the days before the first
+start (§5.4). The starts are 1 Jan, 29 Jan and 26 Feb unless the case says
+otherwise; 10 Dec is in the year before.
+
+| # | Case | Expected |
+|---|---|---|
+| C18a | Known start; first entry 10 Dec | 10 Dec to 31 Dec, **outside** |
+| C18b | "I don't know"; first entry 10 Dec | 10 Dec to 31 Dec, **unknown** |
+| C18c | "I don't know"; first entry 1 Jan, the first start itself | none |
+| C18d | "I don't know"; no starts; first entry 10 Dec | from 10 Dec, open, unknown |
+| C18e | Known start, since deleted: no starts; first entry 10 Dec | from 10 Dec, open, outside |
+| C18f | No entries, whatever the starts and the answer | none |
+| C18g | C16's setup (20 Dec marked) | 10 Dec to 19 Dec, unknown |
+| C18h | C17's setup (1 Dec marked, before her first entry) | none |
 
 ### 12.4 Cycle suggestion
 
