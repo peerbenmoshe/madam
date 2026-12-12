@@ -632,7 +632,11 @@ try {
   await screen("p-graph-360");
   await preset("90");
   await loaded(90);
-  await tapDay(addDays(TODAY, -1));
+  // The longest weekday: her latest Wednesday with a reading, whatever
+  // today is. (It was yesterday, and so passed on Thursdays only.)
+  let wednesday = addDays(TODAY, -1);
+  while (!longDate(wednesday).startsWith("Wednesday") || !rangeDay(wednesday).entry?.reading) wednesday = addDays(wednesday, -1);
+  await tapDay(wednesday);
   check("at 360px the popup is 440px tall, its least, and as wide as the phone", (await js(`(() => { const b = document.querySelector("dialog > div").getBoundingClientRect(); return [Math.round(b.height), Math.round(b.width), Math.round(b.bottom)].join(","); })()`)) === "440,360,780",
     await js(`JSON.stringify(document.querySelector("dialog > div").getBoundingClientRect())`));
   check("…and the longest weekday's date fits on one line between the arrows", (await popupTitle()).startsWith("Wednesday") && (await js(`(() => { const h = document.querySelector("dialog h2"); return h.scrollWidth <= h.clientWidth && h.getClientRects().length === 1 && h.getBoundingClientRect().height < 30; })()`)),

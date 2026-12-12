@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { canStep, pagesOf, shownPage, stepInPages } =
+const { canStep, pagesOf, shownPage, stepInPages, turnPage } =
   await import("./cyclePages.ts");
 const { addDays, daysBetween } = await import("./date.ts");
 const { MAX_DAYS, windowDays } = await import("./graph.ts");
@@ -311,6 +311,23 @@ test("a popup day before every page is no popup", () => {
     cycle: "2026-10-04",
     day: null,
   });
+});
+
+test("‹ and › turn one page, and stop at the first and the last (AC-19)", () => {
+  const pages = pagesOf(USUAL, TODAY);
+  assert.deepEqual(turnPage(pages, 4, -1), {
+    index: 3,
+    cycle: "2026-10-04",
+    day: null,
+  });
+  assert.deepEqual(turnPage(pages, 3, 1), { index: 4, cycle: null, day: null });
+  assert.deepEqual(turnPage(pages, 1, -1), {
+    index: 0,
+    cycle: "2026-07-01",
+    day: null,
+  });
+  assert.equal(turnPage(pages, 0, -1), null);
+  assert.equal(turnPage(pages, 4, 1), null);
 });
 
 // ---- the popup's steps ----

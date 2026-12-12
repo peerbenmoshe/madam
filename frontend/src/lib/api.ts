@@ -1,5 +1,6 @@
 import { ApiError, apiErrorFrom } from "./apiError.ts";
 import { accessToken } from "./auth.ts";
+import type { CycleList } from "./cyclePages.ts";
 import type { Day, DayBody } from "./dayText.ts";
 import type { GraphWindow, Range } from "./graph.ts";
 import type { OnboardingBody } from "./onboardingText.ts";
@@ -93,4 +94,10 @@ export function deleteEntry(date: string): Promise<void> {
 // server. The page asks only for windows graph.ts has checked.
 export function fetchDays(window: GraphWindow): Promise<Range> {
   return call<Range>("GET", `/api/days?from=${window.from}&to=${window.to}`);
+}
+
+// Where every cycle begins and ends, and the days before the first one (GET
+// /api/cycles): what Cycle view turns into pages (cyclePages.ts).
+export function fetchCycles(): Promise<CycleList> {
+  return call<CycleList>("GET", "/api/cycles");
 }
