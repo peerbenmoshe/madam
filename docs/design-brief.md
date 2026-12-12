@@ -23,6 +23,13 @@ _Amended in the Slice 6 plan (3 December 2026): §6.1 and §6.2 say what
 Slice 6 builds of the graph and the popup, and what waits; §9's note on the
 rows under the plot says how they will be measured._
 
+_Amended after Slice 6 (12 December 2026): §6.1 and §6.2 say what was
+built, and the four places it differs from the mock: sticky secretion is
+grey, the axis stops at 35.80–37.50 °C with a marker beyond, the popup
+never edits and shows Timing only when adjusted, and its date is
+1.125rem. §9's rows and swipe notes are settled, and §10's item on the
+rows is closed._
+
 This file is the **source of truth for how Madam looks and how its screens
 behave to the touch**. `spec-v1.md` says what the app does, and
 `fam-rules.md` says how each rule computes. Where this file and the mock
@@ -296,7 +303,8 @@ opens exactly that day,** including empty days. Narrower, a column without
 an entry opens the nearest day with a reading, within about one column per
 14 days visible. Each column is focusable and opens on Enter or Space.
 
-**In Slice 6** (planned 3 December 2026; `tech-stack.md` §3 and §8):
+**In Slice 6** (planned 3 December 2026, built by 10 December;
+`tech-stack.md` §3 and §8):
 - **The Dates/Cycle toggle is hidden** until Slice 7 builds the cycle view
   (Pe'er). Until then ⓘ is alone on the controls' first row, at its right,
   and the presets have the row below. They don't fit side by side at 360px:
@@ -306,7 +314,9 @@ an entry opens the nearest day with a reading, within about one column per
 - **The days are columns,** as drawn above: each dot at its column's
   centre, the cycle-start line on its left edge. The spike drew points.
 - **The rows under the plot** are aligned one of three ways, measured
-  first and picked by Pe'er (§9).
+  first and picked by Pe'er (§9). *Picked and built:* the rows are drawn
+  in the chart's own SVG, as in the mock, each mark within 0.02px of its
+  column's centre.
 - **"Show raw readings" is remembered per device,** off until turned on.
 - **The chart doesn't animate:** no line drawing itself in when the page
   opens (§8). The line starts at the window's first reading; it never
@@ -339,7 +349,8 @@ an entry opens the nearest day with a reading, within about one column per
   paging as the arrows. In Cycle view it moves to the cycle holding that
   day.
 
-**In Slice 6** (planned 3 December 2026; `tech-stack.md` §8):
+**In Slice 6** (planned 3 December 2026, built 11 December;
+`tech-stack.md` §8):
 - **The open popup is in the address** (Pe'er). A phone's Back button
   closes it, and coming back from "Show day" reopens it on that day, read
   again.
@@ -601,7 +612,10 @@ cycle. It can't be undone.").
   grows instead of scrolling. The scroll shadows are four layered
   backgrounds (`local` covers over `scroll` shadows), with no script.
 - **Swipe:** the sheet has `touch-action: pan-y`, so a sideways drag stays
-  with the page while vertical scrolling still works.
+  with the page while vertical scrolling still works. *Built in Slice 6:*
+  its scrolling middle needs `pan-y` too, because `touch-action` isn't
+  inherited; without it, a swipe that starts over the details goes to the
+  browser.
 - **Notes are text,** never markup. React escapes them by default; never
   use `dangerouslySetInnerHTML` for them.
 - **The font files:** an npm package, imported in `main.tsx` (§10).
@@ -625,7 +639,9 @@ cycle. It can't be undone.").
   is "Atkinson Hyperlegible Next Variable". Rejected: committing the `.woff2`
   (a binary in Git whose origin is only a note; the lockfile's checksum is
   better evidence).
-- **The rows under the graph in Recharts** (§9). Slice 6.
+- ~~**The rows under the graph in Recharts**~~ (§9) — drawn in the
+  chart's own SVG, picked by Pe'er on 6 December 2026 and built in
+  Slice 6.
 - **On a computer,** the spec puts the legend permanently in the top-right
   corner. The mock is phone-only, so the wide layout is still undrawn.
 - **Onboarding, sketched in the Slice 3 plan and built as sketched**

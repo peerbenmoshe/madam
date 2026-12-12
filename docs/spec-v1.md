@@ -30,6 +30,9 @@ _Amended in the Slice 3 plan (14 November 2026):_
 _Amended in the Slice 6 plan (3 December 2026):_
 - _§9.3's narrow tap follows `design-brief.md` §6.1: a day **with an entry** opens itself; only a day without one snaps to the nearest reading._
 
+_Amended in Slice 6 (12 December 2026):_
+- _§9.3: the day popup **only shows a day**; editing stays on the day entry screen (Pe'er, 9 December 2026)._
+
 ## 1. Purpose
 
 A mobile-friendly web app that replaces a paper FAM/BBT chart. v1 covers recording daily data, charting temperatures, and showing cycle-length statistics. It gives **no fertility verdicts** (interpretation level B).
@@ -210,6 +213,7 @@ Note that the last two are different holes: a disturbed day is stepped over, a m
   - bleeding, cervical secretion and the notes;
   - a note when a cycle starts on that day;
   - a **"Show day"** button that opens the day entry screen ("Add entry" on a day without one).
+- **The popup only shows a day; it never edits one.** Entering and editing stay on the day entry screen, which "Show day" opens (`design-brief.md` §6.2 has the reasons).
 - **‹ › arrows in the popup step one calendar day** at a time, including days without an entry, from the first entry up to today. Swiping sideways does the same. When a step leaves the visible range, the graph pages with it.
 - The popup has **one height on every day**, so the arrows and buttons stay in place while stepping. Longer days scroll in the middle, under a fixed top (date, cycle-start note, temperature).
 

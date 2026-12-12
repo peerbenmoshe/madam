@@ -125,7 +125,9 @@ together. goose and sqlc are `tool` directives in a separate `tools/go.mod`,
 run by the Makefile as `go -C tools tool goose|sqlc`. npm packages are exact
 versions (`frontend/.npmrc`: `save-exact`, and `ignore-scripts`, so no
 package runs code on install). TypeScript stays on 6 until typescript-eslint
-supports 7 (`docs/tech-stack.md` §8.4).
+supports 7 (`docs/tech-stack.md` §8.4). Recharts and `react-is` are on
+Dependabot's `ignore` list: the graph was measured on 3.10.1, and moving
+is a PR of its own, checked with `chart.mjs` and `graph.mjs` (§8).
 
 Regenerate with `make sqlc` after touching any `.sql` file or migration. Never
 hand-edit generated code.
@@ -200,8 +202,9 @@ hand-edit generated code.
   its neighbours connect; a *missing* day is a gap. Recharts can't express both
   with one setting, so the line is drawn as separate segments: one `<Line
   connectNulls>` per run, where a day without a temperature ends a run and a
-  disturbed day doesn't (`docs/tech-stack.md` §8.3; working code on the
-  unmerged branch `spike/graph`). Don't "simplify" it back to one line.
+  disturbed day doesn't (`docs/fam-rules.md` §7, vectors L1–L9;
+  `lib/segments.ts` and `components/Chart.tsx`). Don't "simplify" it back
+  to one line.
 - **On touch, Recharts' active index is one tap behind.** It handles pointer
   moves once per animation frame, and a tap's click runs before that frame. So
   never read `activeIndex` in a click handler; tappable dots carry their own
@@ -362,9 +365,16 @@ hand-edit generated code.
   hook, and its "letters" are a to z only. All measured (`tech-stack.md` §4).
 - **Every word a screen shows is in a text module with tests:**
   `frontend/src/lib/authText.ts` for the sign-in screens,
-  `onboardingText.ts` for onboarding, `dayText.ts` for the day screen. Supabase's messages and our own API's
+  `onboardingText.ts` for onboarding, `dayText.ts` for the day screen,
+  `graphText.ts` for the graph, its legend and the day popup. Supabase's messages and our own API's
   `message` are never shown. The browser checks look for these words, so
   changing one means changing it there too.
+- **On a Back the browser makes, React renders between `popstate`
+  listeners.** Microtasks run between them, so a screen's own listener
+  runs after React has already read the old address. A correction to the
+  address (the popup keeping a paged window) goes through `onBrowserMove`
+  in `lib/router.ts`, whose listener is added when the module loads,
+  before any screen's (measured in Slice 6).
 - **A phone's date picker ignores `min` and `max`.** A computer's greys the
   dates out. `DateBox` enforces its own limits; the server must too.
 - **Auth email comes from the dashboard, not the code:** Gmail SMTP and the
@@ -466,6 +476,21 @@ Still open from Slice 5:
 - GET `/api/days/{date}` on production: six queries through the pooler.
   Locally the median is 8.6–11.9 ms (`docs/tech-stack.md` §3).
 - AC-8's statistics half: Slice 8 (`docs/build-order.md`).
+
+Still open from Slice 6:
+- `GET /api/days` for 90 days on production: five queries through the
+  pooler. Locally the median is 4.4–7.5 ms (`docs/tech-stack.md` §3).
+- The graph and the day popup on an iPhone: the swipe, the sheet's
+  height, and Back.
+
+Answered in Slice 6 (`docs/tech-stack.md` §3, §8; `docs/design-brief.md`
+§6.1, §6.2, §9): the rows under the plot in Recharts' own SVG, from
+`usePlotArea`, `useXAxisScale` and `useYAxisScale`, within 0.02px; the
+first user's two checks (the correction's direction, and `/design` on
+her phone); AC-10, AC-11, AC-15 and the visible halves of AC-3 and AC-13,
+staged and against the real server; AC-16 for `ListEntriesInRange` and
+`GET /api/days`; on Android, the popup ("good") and the phone's Back
+closing it (Pe'er, 11 December 2026).
 
 Answered in Slice 5 (`docs/tech-stack.md` §3, §8; `docs/data-model.md`
 §4.3): AC-5, AC-6, AC-7 and AC-8's renumbering at the API, staged and

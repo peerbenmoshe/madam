@@ -1356,3 +1356,141 @@ returns. `cycleFor` already builds a day's answer without a database, so a
 range reads the facts once. A start saved from the day popup renumbers the
 graph, so the graph reads again when she comes back. Slice 8 carries AC-8's
 statistics half. `CLAUDE.md` is still due its trim, in its own PR.
+
+## Slice 6 — The graph, on real data (3–12 December 2026, PRs #77–#95)
+
+**Goal.** The paper chart's replacement on the home screen: the date view,
+presets and a custom range, ‹ › paging, the bleeding and secretion rows,
+the legend with "Show raw readings", and the day popup with "Show day".
+Done when AC-10, AC-11, AC-15 and the visible halves of AC-3 and AC-13
+pass, and AC-16 holds for the new endpoint.
+
+**How it was done.** Ten planned PRs over ten days, merged one at a time:
+the documents; `fam`'s `CheckRange`; the range query; `GET /api/days`;
+Recharts alone; the page's library in two halves (#84, #85); the chart on
+`/design`; the home screen; the popup; this record. Between PRs 5 and 7 a
+throwaway branch, `spike/graph-rows`, measured three ways to draw the rows
+under the plot, and Pe'er picked one. Three PRs joined the plan: two after
+the first user looked at `/design` on her phone (sticky secretion made
+grey, #87; a fever drawn as a marker, #94), and one holding Recharts back
+from Dependabot (#92) after its weekly group proposed 3.11.3. **No
+migration:** `madam_app` already read `entries`, so there was no
+production round.
+
+**Decisions** (details in `tech-stack.md` §3, §8, `fam-rules.md` §7,
+§9.1, `design-brief.md` §6.1, §6.2, §9):
+
+| Decision | Choice | Why |
+|---|---|---|
+| The range | `GET /api/days?from&to`, every calendar day, at most 90, five queries whatever the length | A day without an entry still has a cycle day, and only Go works it out. One day's `GET` per day would be 90 requests of six queries |
+| What a day carries | The plotted value, the raw one, "adjusted?", the timing and the cycle day, all from Go | The page draws and computes nothing, so there is no third copy of the formula |
+| Recharts | 3.10.1, as the spike measured (Pe'er), held from Dependabot | 3.11.0 changed the dots layer the spike relied on |
+| The rows under the plot | Drawn in Recharts' own SVG from its hooks (Pe'er, after the spike) | 0.02px from their dots, against 0.47px for an HTML grid; the start line and today's shading in one piece |
+| The address | The window and the open popup; paging replaces, the popup pushes (Pe'er) | Back returns to the same graph, read again, and a phone's Back closes the popup |
+| The two §7 readings | Normal, disturbed, missing, normal doesn't connect; a tag without a temperature is a gap | The missing day ends the run; there is no reading to step over. Vectors L1–L9, tested in the page |
+| Taps | One rect per column with its own handler, through `dayForColumn` | Recharts' active index is one tap behind on touch |
+| "Show raw readings" | Per device (Pe'er) | A column and an endpoint, with a migration's two PRs, for one switch |
+| Animation | None on the chart | Nothing moves on its own (`design-brief.md` §8) |
+| Sticky secretion | `muted` at 35%, grey (Pe'er) | The first user found milky and sticky too alike: 25.7 apart in RGB, now 55.7 |
+| A fever | The axis stops at 35.80–37.50 °C; beyond it, a marker at the edge (Pe'er) | A 38.90 squeezed the normal range, where the shift is read, into the bottom third |
+| The popup | Shows a day, never edits (Pe'er) | Stepping would meet unsaved typing; the form and its questions don't fit a sheet |
+
+**Surprise: React renders between one `popstate` listener and the next.**
+Closing the popup after it had paged the graph read the old window once.
+A layout effect ran too late, then a listener the page added. Measured:
+for a Back the browser makes, microtasks run between listeners, and React
+renders in them. The correction now lives in one listener that
+`router.ts` adds when it loads, before any screen subscribes.
+
+**Surprise: four layout bugs that only a browser showed.**
+- A chart inside a grid never narrowed: a grid item is at least as wide
+  as its content, which was the last drawing. Turning a phone back
+  upright would have left it too wide.
+- With no reading at all, Recharts drew nothing, not even the paper: a
+  new account's first screen. A numeric domain is used alone only with
+  `allowDataOverflow` (read in its source).
+- At 360px the page was 366px wide, and the check passed: it compared
+  with `innerWidth`, which a phone widens to fit what overflows.
+- A swipe that started over the popup's details did nothing:
+  `touch-action` isn't inherited.
+
+**Surprise: the first user's look changed the design twice.** No check
+could have found that milky and sticky were too alike, or that a fever
+hid the shift. Both became measured rules (a colour distance, an axis
+limit), each with a check that fails if it's undone.
+
+**Mistakes of mine worth keeping:**
+- **I fixed the popstate bug twice by guessing** before measuring the
+  order of the listeners. Measuring it settled the question.
+- **A width check that couldn't fail** (`innerWidth`, above). It now
+  compares with the width the page is loaded at.
+- **A type error passed the unit tests** (#84): Node strips TypeScript's
+  types without checking them, so `npm test` ran code `tsc` refused.
+  The first `tsc` run caught it, before any mutation ran.
+- **One browser check depended on the address an earlier one left.**
+  When the earlier section changed, it broke for a reason unrelated to
+  what it checks. It now goes to its own address first.
+- **Four mutations didn't compile on the first try** (two in #81, one in
+  #86, one in #95). Each was rewritten until it did, and none was
+  counted as caught before that.
+
+**Verified rather than assumed:**
+- **AC-10, AC-11, AC-15, and AC-3's and AC-13's visible halves,** staged
+  (`chart.mjs`, `graph.mjs`) and against the real server
+  (`graph-real.mjs`). At the API, `TestRangeFor` checks AC-3's on-time
+  reading, AC-10's `disturbed` and AC-13's gap.
+- **AC-16** for `ListEntriesInRange` (A naming B gets nothing, not even
+  A's own rows) and through the endpoint (B's days on the same dates leave
+  A's answer byte for byte unchanged). As `madam_app`.
+- **Five queries at 1, 7 and 90 days,** counted by a pgx tracer, not
+  read from the code.
+- **101 deliberate breakages, from the PR records,** each compiled or
+  type-checked first. **98 are caught.** The three that aren't are each
+  explained: `CheckRange`'s two checks in the other order (equivalent), the
+  query without `ORDER BY` (the primary key returns date order, and the
+  handler looks rows up by date), and the start note keyed on day 1
+  instead of `is_start` (equivalent: the server marks a start exactly on
+  a known cycle's day 1).
+- **In a browser,** against the built image: 689 checks in nine scripts,
+  all passing. The three new ones are `chart.mjs` (129), `graph.mjs` (112,
+  real touch swipes) and `graph-real.mjs` (35); the six older ones still
+  hold their 413. Frontend unit tests grew from 99 to 173.
+- **The range's time:** a 90-day `GET /api/days` took a median of
+  4.4–7.5 ms over five local runs, less than one day's `GET`.
+- **The dependency:** 39 packages, the count the spike measured, none with
+  an install script. The bundle was byte-identical until a page imported
+  it; it is 725 kB now (212 kB gzipped), against 379 kB (109 kB) before.
+- **On Pe'er's Android phone:** the popup, and the phone's own Back
+  closing it.
+
+**Lessons:**
+- **Measure what you don't own.** The browser's event order, a grid
+  item's minimum width and Recharts' domain each behaved differently from
+  what I expected. A check or a measurement found each one; reading the
+  source or the specification then explained it.
+- **A check against a value the browser adjusts can't fail.** Compare
+  with the number the test chose.
+- **Show the real user early.** `/design` on her phone, before the graph
+  shipped, changed two rules that no test would have questioned.
+- **Name the surviving mutants.** All three were explained in their PRs,
+  so the count is 98 of 101 with reasons, not "all".
+
+**Not done, and known:**
+- The range on production, through Supabase's pooler.
+- The graph and the popup on an iPhone.
+- The bundle is one 725 kB chunk, and Vite warns about it. Noted, not
+  split (the plan's choice).
+- A full-page screenshot far down `/design` painted the 90-day chart at
+  half its width while the page had it at full width. The cause is
+  unknown; the screenshots are taken in view instead (#86).
+- From Slice 5: `day-real.mjs` onboarding as "I don't know"; GET's time on
+  production. From Slice 4: the day screen on an iPhone, a 12-hour clock.
+  From Slice 2: iOS Safari after a week unused; a hook host that answers
+  nothing; other people's inboxes.
+
+**Carried forward:** Slice 7's cycle view reads each day's `cycle` from
+the same range answer, and the popup's `stepDay` already returns a new
+window, so moving to another cycle is a second kind of window
+(`build-order.md`, Slice 7). A cycle can be longer than the 90-day cap.
+Moving Recharts past 3.10.1 is a PR of its own. `CLAUDE.md` is still due
+its trim, in its own PR.
