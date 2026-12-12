@@ -54,6 +54,8 @@ _Amended in the Slice 6 plan (3 December 2026):_ _§3 decides the range endpoint
 
 _Amended after Slice 6 (12 December 2026):_ _§3 gains "As built in Slice 6": the range endpoint, its tests and its time; §8's notes for PRs 6b–9 already say what was built, and the decisions' "as built follows" now says it has. What the building changed: the popup never edits, the axis stops growing at 35.80–37.50 °C with a marker beyond it, sticky secretion is grey, and the order of `popstate` listeners was measured (§8)._
 
+_Amended in the Slice 7 plan (12 December 2026):_ _§3 decides `GET /api/cycles`; §8 decides Cycle view: one page per cycle with long cycles in parts, an address that names a date, the 14-column minimum, and the order of the PRs._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -912,6 +914,43 @@ unchanged); `TestRangeNeedsAnOnboardedAccount`.
 database (§8): a 90-day `GET /api/days` took a median of **4.4–7.5 ms**
 over five runs of ten reads, less than one day's `GET`, which also runs
 `readEarlier`. Production, through Supabase's pooler, is not measured.
+
+### Decided in the Slice 7 plan (12 December 2026): the list of cycles
+
+Cycle view must know where every cycle begins and ends before it can ask for
+its days. The range answer marks starts only inside its own window.
+
+| Option | For | Against |
+|---|---|---|
+| **`GET /api/cycles`** | Slice 8's cycle list needs the same answer, and its statistics join it as one more field | Opening Cycle view takes two requests, one after the other |
+| A field on `GET /api/days` | No new endpoint; the facts are already read there | The page needs the list to know which range to ask for |
+| `GET /api/days?cycle=2026-10-04` | One request | The server would need her "today" (`fam-rules.md` §9.1) and the 90-day parts, and Slice 8 still needs a list |
+
+```json
+{
+  "before": {"kind": "unknown", "from": "2026-07-01", "to": "2026-08-07"},
+  "cycles": [
+    {"number": 1, "start": "2026-08-08", "end": "2026-09-04", "length": 28},
+    {"number": 4, "start": "2026-11-01", "end": null, "length": null}
+  ]
+}
+```
+
+- **`cycles`** is every cycle with a known start, oldest first
+  (`fam.Cycles.All`). `end` is the day before the next start. The current
+  cycle has neither `end` nor `length` (`fam-rules.md` §5.1). It is `[]`
+  with no starts, never `null`.
+- **`before`** is the days before the first start (`fam-rules.md` §5.4), or
+  `null`. `kind` is `"unknown"` or `"outside"`, the same words as a day's
+  `cycle.kind`, and `to` is `null` when no start ends it.
+- **The server never says "today".** An open end is `null`, and the page
+  fills in the device's date, as for the range.
+- **No parameters.** The whole list is about 13 rows a year.
+- **Three queries, none of them new:** `GetUser`, `ListCycleStarts` and
+  `GetFirstEntryDate`. So no migration and no production round.
+- **409 `not_onboarded`** as on the day endpoints.
+- **AC-16:** B's starts and entries leave A's answer byte for byte
+  unchanged, as `madam_app`.
 
 ---
 
@@ -3400,6 +3439,98 @@ A phone's own Back button is the one thing headless Chrome can't press;
 Between 5 and 7 comes the rows' measurement, and Pe'er's pick. Before 8
 merges, the two first-user checks of `build-order.md` §6, because 8 ships
 the graph. Both were answered on 7 December 2026.
+
+### Decided in the Slice 7 plan (12 December 2026): Cycle view
+
+The screen is `design-brief.md` §6.1, the list of cycles §3 above.
+
+**Every date belongs to exactly one stretch.** The known cycles follow each
+other without a hole up to today, and at most one stretch comes before them
+(`fam-rules.md` §5.4). The page turns `GET /api/cycles` into that list of
+stretches, cuts each into parts of at most 90 days, and gets one ordered
+list of **pages** with no gaps. ‹ and › move by one page. "Which page holds
+this date?" then answers everything else: the address, a step of the popup,
+and a start that moved. The rules are in `lib/cyclePages.ts`, plain
+functions with tests.
+
+**A cycle longer than 90 days is shown in parts,** counted back from its
+last day, so the current cycle opens on its latest 90 days and only the
+earliest part is shorter:
+
+| Days in the cycle | Pages (cycle days) |
+|---|---|
+| 90 | 1–90 |
+| 91 | 1, 2–91 |
+| 150 | 1–60, 61–150 |
+| 200 | 1–20, 21–110, 111–200 |
+
+Rejected: joining several requests into one chart (2.7px a day at 120 days
+on a 390px phone, and no upper limit: a forgotten start can mean years);
+raising the cap (`fam-rules.md` §9.1 exists for that reason); parts counted
+from day 1 (a cycle on day 91 would open on one day).
+
+**The address names a date, read as "the page holding this day":**
+
+```
+/?view=cycle                                     the current cycle
+/?view=cycle&cycle=2026-10-04                    the page holding 4 October
+/?view=cycle&cycle=2026-10-04&day=2026-10-20     the popup, open on that day
+/?days=30&view=cycle                             the same, and Dates is on 30
+```
+
+| Option | For | Against |
+|---|---|---|
+| The cycle's number | Short | Another cycle once an earlier start is added (AC-8) |
+| Its start date, exactly | Survives renumbering | Nothing once that start is deleted, and the unknown-start cycle needs a word of its own |
+| **A date inside it** | Survives both; one lookup for every case | The page may rewrite it, to the page's first day |
+
+- **`cycle` left out is the last page,** so `/?view=cycle` saved today
+  still opens on the current cycle next month. The last page never writes
+  it.
+- **The popup's `day` wins** when it and `cycle` disagree: after a start
+  saved through "Show day", that day may be in a cycle of its own.
+- **A date before every page** is the first page, and a popup day there is
+  no popup (her first entry was deleted). **A date that isn't one, or after
+  today,** counts as left out.
+- **The Dates window stays in the address** beside `view=cycle`, so going
+  back to Dates returns to it, also after a reload or "Show day".
+- Choosing a view and ‹ › replace the address; the popup pushes, as in
+  Slice 6. So Back never walks through cycles.
+- **The correction when the popup closes** (`onBrowserMove`) already writes
+  the popup's whole address without its day, so a paged cycle is kept the
+  way a paged window is.
+
+**Reading.** Cycle view reads `GET /api/cycles`, then the page's days.
+Both again when the tab comes back into view, and on every return from a
+day. Dates view doesn't read the cycles.
+
+**A start after the device's today** can exist: she saved it, then flew
+west. The page leaves out a stretch that hasn't begun on this device, and
+ends the one before it today at the latest.
+
+**Never fewer than 14 columns** in Cycle view (`design-brief.md` §6.1). The
+chart gets the number of columns apart from the days; the spare ones are
+categories of the band axis without a point. *Assumption until PR 6
+measures it:* Recharts draws such a category as it draws a day without a
+reading.
+
+**How it is checked in a browser:** `cycle.mjs`, staged, for AC-18 to AC-23
+at 390 and 360px, and `cycle-real.mjs` against the real server with an
+account that answered "I don't know". `make browser-check` deletes the test
+account's local rows a second time before it, because onboarding happens
+once and the other real passes answer with a known start.
+
+**The order of PRs,** one concern each, each deployable:
+1. these documents;
+2. `fam`: the days before the first start, with C18 first;
+3. `GET /api/cycles`;
+4. the page's library: the pages, ‹ ›, the popup's steps;
+5. the page's library: the address and the words;
+6. the chart's 14-column minimum, on `/design`;
+7. the toggle and ‹ › on the home screen. The popup's arrows stop at the
+   page's edge until 8;
+8. the popup stepping out, and the real pass;
+9. the record.
 
 ---
 

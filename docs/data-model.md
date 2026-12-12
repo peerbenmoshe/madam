@@ -39,6 +39,9 @@ screen writes to `cycle_starts`, and that Slice 5 needs no migration._
 _Amended after Slice 5 (1 December 2026): §4.3 says what was built and
 measured on `cycle_starts`._
 
+_Amended in the Slice 7 plan (12 December 2026): §6.2 names the days before
+the first cycle start. No migration._
+
 ---
 
 ## 1. Principles
@@ -473,6 +476,10 @@ A cycle is a span, not a row:
   covering her early entries (`fam-rules.md` §5.2). *Amended in Slice 1:* the
   onboarding answer is stored (§4.1), because `onboarded_at` can't tell
   "I don't know" from a known start date followed by backfilled entries.
+
+- **The days before the first start** are one stretch, from the first entry:
+  the unknown-start cycle, or no cycle at all, by the same stored answer
+  (`fam-rules.md` §5.4).
 
 Because all of it is computed from `cycle_starts`, inserting or deleting one row
 renumbers and recomputes everything automatically (AC-8). There is nothing to

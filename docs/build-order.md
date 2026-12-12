@@ -84,6 +84,9 @@ plot (below)._
 _Amended in Slice 6 (12 December 2026): Slice 6 is done. Slice 7 gains
 what it built to reuse (below)._
 
+_Amended in the Slice 7 plan (12 December 2026): Slice 7 is planned as nine
+PRs, without a migration, and gets acceptance criteria (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -975,6 +978,32 @@ of the dates.
   cycle reads.
 - **The Dates/Cycle toggle has its place:** ⓘ is alone on the controls'
   first row, waiting for it (`design-brief.md` §6.1).
+
+*Acceptance criteria:* AC-18 to AC-23 (`spec-v1.md` §12), AC-12's graph half
+(in AC-20), and AC-16 for the new endpoint.
+
+*Planned (12 December 2026), approved by Pe'er.* What the lines above
+didn't say:
+- **Neither the spec nor this file named any criteria,** so AC-18 to AC-23
+  are new.
+- **The list of cycles is its own endpoint,** `GET /api/cycles`. Slice 8
+  adds its statistics to it.
+- **A cycle over 90 days is shown in parts,** counted back from its last
+  day. The cap stays.
+- **The address names a date,** read as "the cycle holding this day", so
+  neither renumbering nor a deleted start breaks a saved one, and the
+  unknown-start cycle needs no word of its own.
+- **The days before a known first start are a page too,** "Before cycle 1"
+  with blank cycle days. The spec said "one cycle" and this slice said
+  "blank outside any cycle"; hiding them would have hidden what she logged.
+- **The view isn't remembered:** `/` is always Dates.
+- **At least 14 columns,** so a new cycle fills up from the left.
+
+The decisions are in `tech-stack.md` (§3: the endpoint; §8: the view, with
+the order of the nine PRs), `fam-rules.md` (§5.4, §12.3), `design-brief.md`
+(§6.1, §6.2) and `spec-v1.md` (§9.1, §9.3, §12). No new dependency. Not in
+this slice: statistics and the cycles screen (Slice 8), the unit switch
+(Slice 9).
 
 ### Slice 8 — Cycles and stats
 
