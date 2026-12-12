@@ -258,6 +258,12 @@ export type Density = {
 
 export const SELECTED_GROWTH = 2;
 
+// Cycle view never draws fewer columns than this (docs/design-brief.md
+// §6.1): a cycle on day 1 would otherwise be one column as wide as the
+// chart. It is the default Dates window's length, so a young cycle's
+// columns are as wide as there.
+export const MIN_CYCLE_COLUMNS = DEFAULT_DAYS;
+
 // density is the mock's three steps, from the width of one day's column.
 export function density(columnWidth: number): Density {
   const full = columnWidth >= FULL_COLUMN;

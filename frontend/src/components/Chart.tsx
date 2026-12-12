@@ -69,6 +69,10 @@ type Props = {
   selected: string | null;
   // A column was tapped, or chosen with Enter or Space: the date it opens.
   onOpen: (date: string) => void;
+  // Never fewer columns than this: the spare ones, after the last day, are
+  // empty paper with no date, no label and no tap. Cycle view's, so a new
+  // cycle fills up from the left (docs/design-brief.md §6.1).
+  minColumns?: number;
   // A day whose column should take the focus once it is drawn (the popup
   // closed on it), then onFocused. Optional: /design has no popup.
   focusDate?: string | null;
@@ -98,6 +102,8 @@ const MUTED = "var(--color-muted)";
 
 // One point per day for Recharts: in degrees, as the Y axis is. s0, s1, …
 // hold the value only on the days of that run of the line.
+// Its date is the column's name on the X axis; a spare column has a made-up
+// one and no value.
 type Point = {
   date: string;
   [run: `s${number}`]: number | undefined;
@@ -126,6 +132,7 @@ export function Chart({
   showRaw,
   selected,
   onOpen,
+  minColumns = 0,
   focusDate = null,
   onFocused,
 }: Props) {
@@ -138,7 +145,7 @@ export function Chart({
   const points = useMemo(() => {
     const runOf = new Map<number, number>();
     runs.forEach((run, k) => run.forEach((i) => runOf.set(i, k)));
-    return days.map((day, i): Point => {
+    const own = days.map((day, i): Point => {
       const point: Point = { date: day.date };
       const k = runOf.get(i);
       const reading = day.entry?.reading;
@@ -148,7 +155,13 @@ export function Chart({
       }
       return point;
     });
-  }, [days, runs, axis]);
+    const spare = Math.max(0, minColumns - days.length);
+    return [
+      ...own,
+      ...Array.from({ length: spare }, (_, i) => ({ date: `spare-${i}` })),
+    ];
+  }, [days, runs, axis, minColumns]);
+  const columns = useMemo(() => points.map((p) => p.date), [points]);
   const ticks = useMemo(
     () => axisLabels(axis, PLOT_HEIGHT).map(degrees),
     [axis],
@@ -197,6 +210,7 @@ export function Chart({
             />
             <Paper
               days={days}
+              columns={columns}
               axis={axis}
               unit={unit}
               today={today}
@@ -220,6 +234,7 @@ export function Chart({
             <ZIndexLayer zIndex={DefaultZIndexes.scatter}>
               <Marks
                 days={days}
+                columns={columns}
                 axis={axis}
                 showRaw={showRaw}
                 selected={selected}
@@ -228,6 +243,7 @@ export function Chart({
             <ZIndexLayer zIndex={DefaultZIndexes.label + 100}>
               <Columns
                 days={days}
+                columns={columns}
                 unit={unit}
                 selected={selected}
                 onOpen={onOpen}
@@ -243,13 +259,14 @@ export function Chart({
 }
 
 // Where the plot is, and where a day's column starts and has its middle.
-function useColumns(days: readonly RangeDay[]) {
+// names are the X axis's: every day's date, then the spare columns'.
+function useColumns(names: readonly string[]) {
   const plot = usePlotArea();
   const x = useXAxisScale();
-  if (!plot || !x || days.length === 0) {
+  if (!plot || !x || names.length === 0) {
     return null;
   }
-  const width = plot.width / days.length;
+  const width = plot.width / names.length;
   return {
     plot,
     width,
@@ -262,18 +279,20 @@ function useColumns(days: readonly RangeDay[]) {
 // Under the line: the shaded columns, the paper, the rows and the starts.
 function Paper({
   days,
+  columns: names,
   axis,
   unit,
   today,
   selected,
 }: {
   days: readonly RangeDay[];
+  columns: readonly string[];
   axis: Axis;
   unit: Range["unit"];
   today: string;
   selected: string | null;
 }) {
-  const columns = useColumns(days);
+  const columns = useColumns(names);
   const y = useYAxisScale();
   if (!columns || !y) {
     return null;
@@ -351,7 +370,7 @@ function Paper({
     </text>,
   );
   if (look.columnLines) {
-    [...days.map((d) => start(d.date)), right].forEach((at, i) => {
+    [...names.map(start), right].forEach((at, i) => {
       out.push(
         <line
           key={`v${i}`}
@@ -556,16 +575,18 @@ function Paper({
 // the off-scale markers in their place.
 function Marks({
   days,
+  columns: names,
   axis,
   showRaw,
   selected,
 }: {
   days: readonly RangeDay[];
+  columns: readonly string[];
   axis: Axis;
   showRaw: boolean;
   selected: string | null;
 }) {
-  const columns = useColumns(days);
+  const columns = useColumns(names);
   const y = useYAxisScale();
   if (!columns || !y) {
     return null;
@@ -712,6 +733,7 @@ function OffScale({
 // When the popup closes, its day's column takes the focus back.
 function Columns({
   days,
+  columns: names,
   unit,
   selected,
   onOpen,
@@ -719,13 +741,14 @@ function Columns({
   onFocused,
 }: {
   days: readonly RangeDay[];
+  columns: readonly string[];
   unit: Range["unit"];
   selected: string | null;
   onOpen: (date: string) => void;
   focusDate: string | null;
   onFocused?: () => void;
 }) {
-  const columns = useColumns(days);
+  const columns = useColumns(names);
   const group = useRef<SVGGElement>(null);
   const selectedIndex = days.findIndex((d) => d.date === selected);
   const [focused, setFocused] = useState(

@@ -24,6 +24,7 @@ import {
 } from "../lib/date.ts";
 import { cycleStartMessage } from "../lib/dayText.ts";
 import type { Day } from "../lib/dayText.ts";
+import { MIN_CYCLE_COLUMNS } from "../lib/graph.ts";
 import type { Range as DaysRange, RangeDay } from "../lib/graph.ts";
 
 // /design: every shared component of docs/design-brief.md §5 in one place,
@@ -172,6 +173,8 @@ export default function DesignPage() {
   const [graphDays, setGraphDays] = useState<GraphDays>("14");
   const [graphRaw, setGraphRaw] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
+  const [cycleDays, setCycleDays] = useState<CycleDays>("3");
+  const [openedInCycle, setOpenedInCycle] = useState<string | null>(null);
   // The same function at every draw, so the toast's timer isn't restarted
   // by a redraw.
   const hideToast = useCallback(() => setToast(null), []);
@@ -562,6 +565,25 @@ export default function DesignPage() {
           onShowRaw={setGraphRaw}
         />
       </Section>
+
+      <Section title="Cycle view">
+        <SegmentedControl
+          label="Days in the cycle"
+          options={CYCLE_DAYS}
+          value={cycleDays}
+          onChange={setCycleDays}
+        />
+        <div className="bg-sheet -mx-4 py-2">
+          <Chart
+            range={cycleWindow(Number(cycleDays))}
+            today={GRAPH_TODAY}
+            showRaw={false}
+            selected={openedInCycle}
+            onOpen={setOpenedInCycle}
+            minColumns={MIN_CYCLE_COLUMNS}
+          />
+        </div>
+      </Section>
     </main>
   );
 }
@@ -602,8 +624,8 @@ const GRAPH_OFF_SCALE: Record<string, number> = {
   "2026-11-06": 3840,
 };
 
-function graphDay(date: string): RangeDay {
-  const known = GRAPH_STARTS.filter((s) => s <= date);
+function graphDay(date: string, starts = GRAPH_STARTS): RangeDay {
+  const known = starts.filter((s) => s <= date);
   const start = known.at(-1);
   const cycleDay = start === undefined ? 0 : daysBetween(start, date) + 1;
   const cycle =
@@ -614,7 +636,7 @@ function graphDay(date: string): RangeDay {
     date,
     fixed_time: "07:00",
     cycle,
-    is_start: GRAPH_STARTS.includes(date),
+    is_start: starts.includes(date),
   };
   if (GRAPH_MISSING.includes(date)) {
     return { ...base, entry: null };
@@ -674,5 +696,26 @@ function graphWindow(days: number): DaysRange {
     unit: "celsius",
     first_entry: "2026-08-11",
     days: list,
+  };
+}
+
+// A current cycle of this many days, ending on the same "today": the
+// first days, an ordinary length, and a long one.
+const CYCLE_DAYS = [
+  { value: "1", label: "1" },
+  { value: "3", label: "3" },
+  { value: "28", label: "28" },
+  { value: "60", label: "60" },
+] as const;
+type CycleDays = (typeof CYCLE_DAYS)[number]["value"];
+
+function cycleWindow(length: number): DaysRange {
+  const from = addDays(GRAPH_TODAY, 1 - length);
+  return {
+    from,
+    to: GRAPH_TODAY,
+    unit: "celsius",
+    first_entry: "2026-08-11",
+    days: Array.from({ length }, (_, i) => graphDay(addDays(from, i), [from])),
   };
 }
