@@ -1572,3 +1572,74 @@ removed.
 opens a cycle at `/?view=cycle&cycle=<its start>` (`build-order.md`,
 Slice 8). It carries AC-8's statistics half. `CLAUDE.md` is still due its
 trim, in its own PR.
+
+## Slice 8 — Cycles and stats (13 December 2026, PRs #108–#114)
+
+The statistics screen: the current cycle, the four numbers, a bar for every
+cycle and the list. The plan is in `tech-stack.md` (§3, §8),
+`design-brief.md` (§6.4), `fam-rules.md` (§8, §12.6) and `spec-v1.md` (§10,
+§12).
+
+**Decided:**
+- **The statistics are one more field of `GET /api/cycles`,** computed once
+  on the server, the average in whole tenths, `null` with no completed
+  cycle. The page only words them.
+- **The bar chart is our own SVG.** The mock's dates ran together from the
+  fifth cycle, and one 150-day cycle squashed every other bar. So the axis
+  stops at 49 days, a longer bar is cut with its real length above it, and
+  the labels thin out from the newest back. All of it is measured in
+  `lib/bars.ts`, for 1 to 80 cycles at both phone widths.
+- **The screen is `/cycles`,** and a row pushes its Cycle view address, so
+  Back returns to the list.
+- **Pe'er let Claude merge this slice's PRs,** and looked at the bar chart
+  before it merged.
+
+**Surprise: a real pass broke a PR earlier, and nobody saw.** `cycle-real.mjs`
+compares `GET /api/cycles`' whole answer, so adding `stats` (#109) failed
+it. #109's Go tests, mutations and CI all passed, because CI runs no real
+pass. It showed only when PR 5 ran `make browser-check` in full (#112).
+
+**Surprise: the toast takes taps.** The real pass's tap on a row did nothing:
+the last save's "Cycle start saved" still floated over it. The picture
+showed why, and the check now waits. Whether it should let taps through is
+Pe'er's call.
+
+**Mistakes of mine worth keeping:**
+- **A check wrong, not the screen:** it expected a line under "Cycle ?
+  (start unknown)", which the brief says has none.
+- **A number counted from memory:** I reported 21 breakages for PRs 2 to 4;
+  the PR records say 20.
+- **`git add -A` after a full browser run** picked up about 40 kept
+  screenshots it had redrawn, twice. Each was put back in a second commit
+  (never a force-push). The files to add are named now.
+
+**Verified rather than assumed:**
+- **AC-24 to AC-26, AC-12 in full and AC-8's statistics half,** staged and
+  against the real server, with starts marked on the day screen; **AC-16**
+  for `stats`, as `madam_app`.
+- **22 deliberate breakages,** from the PR records, each compiled or
+  type-checked first, all caught. One ("latest sent as shortest") only
+  after a test case was added whose latest cycle isn't its shortest.
+- **In a browser,** against the built image: 1005 checks in thirteen
+  scripts, all passing, against 854 in eleven after Slice 7. Frontend unit
+  tests grew from 205 to 227.
+- **`GET /api/cycles`:** still three queries; a median of 3.0 and 6.3 ms
+  locally in two runs.
+
+**Lessons:**
+- **A change to an answer must run every check that reads it,** the real
+  passes included, not only the tests of the code that changed.
+- **A check that compares a whole answer** is strict on purpose, and costs a
+  line in it for every new field.
+- **Check what the picture shows before blaming the code.** The tap failed
+  for a reason no assertion named.
+
+**Not done, and known:**
+- The Cycles screen on a real phone. A desktop's headless Chrome has checked
+  it at 390 and 360px.
+- `GET /api/cycles` on production, through Supabase's pooler.
+- Everything still open from Slices 2 to 7 (`CLAUDE.md`'s list).
+
+**Carried forward:** Slice 9 moves "Log out" into Settings, beside
+"Cycles", and can reuse `BackButton` and `useReadAgain` (`build-order.md`,
+Slice 9). `CLAUDE.md` is still due its trim, in its own PR.

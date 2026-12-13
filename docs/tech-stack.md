@@ -987,6 +987,12 @@ Slice 7 plan foresaw. They are `fam.Cycles.Stats` (`fam-rules.md` §8, A1–A9).
   holding a completed cycle, B's rows leaking would change A's `stats`, and
   the answer is compared byte for byte.
 
+*As built (PR #109):* as decided. Five deliberate breakages, each compiled
+first, all caught; "latest sent as shortest" only after a case was added
+whose latest cycle isn't its shortest (30, 27, 28). The same three queries:
+a local median of 3.0 ms and 6.3 ms in two runs of ten reads, the built
+image and the local database (7.1 ms in Slice 7, on another day).
+
 ## 4. Auth: Supabase Auth
 
 ### The pattern (identical whichever provider is used)
@@ -3648,6 +3654,28 @@ words are `lib/cyclesText.ts`, with tests, like every screen's.
 5. the screen, its link and its rows, with `stats.mjs`;
 6. the real pass;
 7. the record.
+
+*As built (PRs #108–#114):*
+- **In the planned order,** with one PR joined: `cycle-real.mjs` compared
+  the whole answer of `GET /api/cycles`, so it failed from #109 on, until
+  #112. Only the real pass would have shown it, and it wasn't run for #109.
+- **The bar chart** (`lib/bars.ts`, `components/CycleBars.tsx`): as
+  decided, plus a white halo under each value, and the break mark's lines
+  drawn with `fill="none"`: an SVG `path` fills black by default, which the
+  token check caught.
+- **Shared, not copied:** the day screen's back link became
+  `components/BackButton.tsx`, and the graph's read-again hook
+  `lib/useReadAgain.ts`.
+- **The toast takes taps.** It floats over any screen for 2.2 s after a
+  save; a tap on a row under it does nothing. `stats-real.mjs` waits for it
+  to go. Letting taps through is Pe'er's call, not made here.
+- **The browser checks:** `chart.mjs` 297 (197 before), `stats.mjs` 31,
+  `stats-real.mjs` 20; 1005 in thirteen scripts, all passing.
+  `make browser-check` deletes the test account's local rows three times,
+  and every pass runs even when an earlier one failed.
+- **22 deliberate breakages,** each compiled or type-checked first, all
+  caught.
+- **The bundle** is 739 kB (216 kB gzipped), 9 kB more than after Slice 7.
 
 ## 9. Environments and deployment timing
 
