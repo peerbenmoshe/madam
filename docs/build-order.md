@@ -93,6 +93,9 @@ it built to reuse (below)._
 _Amended in the Slice 8 plan (13 December 2026): Slice 8 is planned as seven
 PRs, without a migration, and gets acceptance criteria (below)._
 
+_Amended in Slice 8 (13 December 2026): Slice 8 is done. Slice 9 gains what
+it built to reuse (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -1081,6 +1084,26 @@ The decisions are in `tech-stack.md` (§3: the field; §8: the screen, with
 the order of the seven PRs), `fam-rules.md` (§8, §12.6), `design-brief.md`
 (§6.4) and `spec-v1.md` (§10, §12). No new dependency.
 
+**✅ Done (13 December 2026, PRs #108–#114, and this record).** The Cycles
+screen is on production at `/cycles`: the current cycle, the four
+statistics and their note, a bar for every cycle, and a row for each that
+opens it in Cycle view.
+- **AC-24 to AC-26 pass,** staged (`stats.mjs`) and against the real server
+  (`stats-real.mjs`). **AC-12 passes in full:** its screen half from "I
+  don't know" until a known cycle completes, for real. **AC-8's statistics
+  half passes** at the endpoint (A9, in Go) and on the screen, with a start
+  marked on the day screen.
+- **AC-16 holds** for what `GET /api/cycles` gained: B's starts between A's
+  leave A's `stats` unchanged, byte for byte, as `madam_app`.
+- **Built in the planned order,** with no migration, no new query, no new
+  dependency and no production round. One PR joined: `cycle-real.mjs` had
+  compared the whole answer of `GET /api/cycles` and failed from #109 on
+  (#112).
+- **Pe'er looked at the bar chart** before it merged (#111), and Claude
+  merged the rest, as allowed for this slice.
+- **Still open:** `GET /api/cycles` on production (a median of 3.0–6.3 ms
+  locally, the same three queries); the Cycles screen on a real phone.
+
 ### Slice 9 — Settings and account
 
 Units, the measurement-time change flow with its guardrails and history, log out,
@@ -1091,6 +1114,20 @@ with a Supabase **secret key** kept in Secret Manager, used by one handler.
 It is the fifth active secret version of the six that are free. Our row
 goes first, then the identity. The sign-in screens' own "Log out" exists
 since Slice 2; this slice moves it into Settings.
+
+*From Slice 8, as built* (`tech-stack.md` §8):
+- **The graph's app bar holds "Cycles" and "Log out".** Settings takes "Log
+  out"'s place; "Cycles" stays.
+- **A screen reached from the graph** pushes with `fromGraph`, and its
+  "‹ Graph" is `leave(HOME)`: `components/BackButton.tsx` draws it, and
+  `CyclesPage.tsx` is the example. A screen that reads data again when the
+  tab comes back uses `lib/useReadAgain.ts`.
+- **The Cycles screen shows no temperature,** so the unit switch leaves it
+  alone.
+- **Each real pass that needs an account with no rows** costs one more
+  delete in `make browser-check` (three now). Deleting the account itself
+  ends every later pass, so account deletion's real pass must run last, or
+  on an account of its own.
 
 *Acceptance criteria:* AC-9.
 

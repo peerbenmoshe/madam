@@ -582,8 +582,10 @@ to two lines inside its frame, and nothing is wider than the phone
   unknown, to 07/08/2026" and "Length unknown". Tapping a row opens that
   cycle in Cycle view.
 
-**In Slice 8** (planned 13 December 2026, approved by Pe'er;
-`tech-stack.md` §3 and §8):
+**In Slice 8** (planned and built 13 December 2026, approved by Pe'er;
+`tech-stack.md` §3 and §8; as built, the bars' values have a 3px halo of
+the page's white, as the graph's off-scale value has, so a gridline behind
+one never strikes it through):
 - **Where it is:** `/cycles`. "Cycles" joins "Log out" in the home screen's
   app bar (Settings, in Slice 9, takes "Log out" away). The screen has the
   app bar without links, then "‹ Graph" in `berry`, as the day screen has
