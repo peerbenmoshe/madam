@@ -109,7 +109,9 @@ type Point = {
   [run: `s${number}`]: number | undefined;
 };
 
-function useWidth(ref: RefObject<HTMLElement | null>): number {
+// useWidth is an element's width, again whenever it changes. The Cycles
+// screen's bar chart (CycleBars.tsx) uses it too.
+export function useWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const element = ref.current;

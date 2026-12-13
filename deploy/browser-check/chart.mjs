@@ -239,15 +239,15 @@ const measure = (section) => `(() => {
 const MEASURE = measure(SECTION);
 
 // The design's colours, as the browser computes them, and every colour
-// painted in the Graph section's drawings.
-const COLOURS = `(() => {
+// painted in a section's drawings: the Graph section's, or the bar charts'.
+const COLOURS_OF = (section) => `(() => {
   const tokens = {};
   for (const name of ["surface", "sheet", "ink", "muted", "berry", "accent", "blush", "grid", "grid-strong", "rule", "danger"]) {
     const p = document.createElement("p"); p.style.color = "var(--color-" + name + ")"; document.body.append(p);
     tokens[getComputedStyle(p).color] = name; p.remove();
   }
   const used = {};
-  for (const e of (${SECTION}).querySelectorAll("svg circle, svg rect, svg line, svg path, svg text")) {
+  for (const e of (${section}).querySelectorAll("svg circle, svg rect, svg line, svg path, svg text")) {
     if (e.closest("defs")) continue;
     const st = getComputedStyle(e);
     // A line has no inside, so its fill paints nothing.
@@ -259,6 +259,7 @@ const COLOURS = `(() => {
   }
   return used;
 })()`;
+const COLOURS = COLOURS_OF(SECTION);
 
 const near = (v, limit = 0.5) => v <= limit;
 try {
@@ -470,6 +471,71 @@ try {
       if (width === 390) {
         await shotInView(`p-chart-cycle-${cycle}`, `(${CYCLE_SECTION}).querySelector(".bg-sheet")`);
       }
+    }
+  }
+
+  // ---- the Cycles screen's bar chart (Slice 8; design-brief §6.4, AC-25) ----
+  // At the end, so that nothing here reloads the page under a picture above.
+  const BARS = `[...document.querySelectorAll("h2")].find((h) => h.textContent === "Cycle lengths").parentElement`;
+  const sample = (name) => `(${BARS}).querySelector('[data-sample=${q(name)}]')`;
+  const barsMeasure = (name) => js(`(() => { const root = ${sample(name)}; const svg = root.querySelector("svg");
+    const texts = [...svg.querySelectorAll("text")].map((t) => ({ t: t.textContent, b: t.getBoundingClientRect() }));
+    let overlaps = 0;
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i].b, b = texts[j].b;
+      if (a.right > b.left + 0.5 && b.right > a.left + 0.5 && a.bottom > b.top + 0.5 && b.bottom > a.top + 0.5) overlaps++;
+    }
+    const rects = [...svg.querySelectorAll("[data-bar] rect")];
+    const ongoing = rects.filter((r) => r.getAttribute("stroke-dasharray"));
+    return { bars: rects.length, listed: Number(svg.dataset.bars), overlaps,
+      right: Math.max(...texts.map((x) => x.b.right), svg.getBoundingClientRect().right), left: Math.min(...texts.map((x) => x.b.left)),
+      values: [...svg.querySelectorAll("[data-value]")].map((e) => e.textContent),
+      dates: svg.querySelectorAll("[data-date]").length, breaks: svg.querySelectorAll("[data-break]").length,
+      ongoing: ongoing.map((r) => [r.getAttribute("fill-opacity"), r.getAttribute("stroke-dasharray")]),
+      label: svg.getAttribute("aria-label"), role: svg.getAttribute("role") }; })()`);
+  const SAMPLES = ["4 cycles", "7 cycles", "14 cycles, a year", "27 cycles, two years", "66 cycles, five years",
+    "One of 150 days", "One of 42 days", "The current one on day 120", "Only the current one"];
+  for (const width of [390, 360]) {
+    await S("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
+    await goto("/design");
+    await waitFor(`(${BARS}).querySelectorAll("svg").length === ${SAMPLES.length}`, "the bar charts");
+    for (const name of SAMPLES) {
+      const m = await barsMeasure(name);
+      const at = `bars, ${name}, at ${width}px`;
+      console.log(`      ${at}: ${JSON.stringify({ ...m, values: m.values.length })}`);
+      check(`${at}: one bar per cycle, the current one faded and dashed`, m.bars === m.listed && m.ongoing.length === 1
+        && m.ongoing[0][0] === "0.3" && m.ongoing[0][1] === "3 3", JSON.stringify([m.bars, m.listed, m.ongoing]));
+      check(`${at}: no two labels overlap, none past the phone's edges`, m.overlaps === 0 && m.right <= width && m.left >= 0,
+        JSON.stringify([m.overlaps, m.left, m.right]));
+      check(`${at}: "ongoing" is written, and the newest date`, m.values.includes("ongoing") && m.dates >= 1, JSON.stringify(m.values));
+      check(`${at}: one image for a screen reader`, m.role === "img" && m.label === "Cycle lengths, oldest first");
+      if (name === "4 cycles" || name === "7 cycles" || name === "14 cycles, a year") {
+        check(`${at}: every value, and at least four dates`, m.values.length === m.bars && m.dates >= Math.min(m.bars, 4), JSON.stringify([m.values, m.dates]));
+      }
+      if (name === "One of 150 days") {
+        check(`${at}: cut by a break mark, its length written`, m.breaks === 1 && m.values.includes("150"), JSON.stringify([m.breaks, m.values]));
+      }
+      if (name === "The current one on day 120") {
+        check(`${at}: the current cycle is cut too`, m.breaks === 1, String(m.breaks));
+      }
+      if (name === "One of 42 days" || name.endsWith("cycles") || name.endsWith("year") || name.endsWith("years")) {
+        check(`${at}: nothing cut`, m.breaks === 0, String(m.breaks));
+      }
+    }
+    const axes = await js(`[...(${sample("One of 42 days")}).querySelectorAll("svg > g:not([data-bar]) > text")].map((t) => t.textContent).join(" ")`);
+    check(`bars at ${width}px: a 42-day cycle raises the axis to 42`, axes === "0 7 14 21 28 35 42", axes);
+    const scroll = await js(`document.documentElement.scrollWidth - ${width}`);
+    check(`bars at ${width}px: the page is no wider than the phone`, scroll <= 0, String(scroll));
+    // Every colour the bar charts paint is one of the design's.
+    const used = await js(COLOURS_OF(BARS));
+    check(`bars at ${width}px: every colour painted is a token`, Object.values(used).every((v) => !v.startsWith("NOT A TOKEN")), JSON.stringify(used));
+    if (width === 390) {
+      for (const [file, name] of [["4", "4 cycles"], ["14", "14 cycles, a year"], ["66", "66 cycles, five years"],
+        ["150-days", "One of 150 days"], ["current-120", "The current one on day 120"]]) {
+        await shotInView(`p-bars-${file}`, sample(name));
+      }
+    } else {
+      await shotInView("p-bars-360", sample("14 cycles, a year"));
     }
   }
 } catch (error) {
