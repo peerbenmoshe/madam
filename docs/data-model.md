@@ -42,6 +42,12 @@ measured on `cycle_starts`._
 _Amended in the Slice 7 plan (12 December 2026): §6.2 names the days before
 the first cycle start. No migration._
 
+_Amended in the Slice 9 plan (13 December 2026): §4.4 gains migration
+`00005`, which grants `madam_app` `DELETE` on `measurement_time_periods` for
+undo; §8.8 says what account deletion does with a token still held
+elsewhere. Units and deletion need no migration: `madam_app` already holds
+`UPDATE` and `DELETE` on `users`._
+
 ---
 
 ## 1. Principles
@@ -391,6 +397,27 @@ handler.
   no `DELETE` here: a foreign key's cascade runs as the table's owner, not
   with the caller's privileges. Measured locally and on madam-dev.
 
+**Planned for migration `00005`** (Slice 9 plan, 13 December 2026): `GRANT
+DELETE ON measurement_time_periods TO madam_app`, for undoing the latest
+change (`spec-v1.md` §7, `fam-rules.md` §4). This is the correction the
+note above foresaw. Rejected: `UPDATE`, to edit the latest change's time in
+place. An undo followed by a new change does the same, and leaves every row
+as it was written.
+
+- **Nothing in the database says "only the latest".** A `DELETE` policy
+  can't easily compare a row with the user's other rows, and a trigger
+  would be logic in PL/pgSQL with no Go tests. The handler checks it under
+  the same row lock as a change (`tech-stack.md` §3), and the query deletes
+  only a row with no later one (`AND NOT EXISTS (… valid_from > $from)`), so
+  even a handler bug can't open a gap in the middle.
+- **The `-infinity` row can't be deleted through the app:** the query
+  names a finite date, and `'-infinity'` is never one (§9.2 of
+  `fam-rules.md`). The query also says `valid_from <> '-infinity'`, as a
+  second fence.
+- The migration's PR comes alone, then `make migrate-prod`, then the code
+  that deletes (`tech-stack.md` §6). Until then, an undo on production
+  would be "permission denied".
+
 ---
 
 ## 5. Indexes
@@ -645,6 +672,16 @@ table** — alongside "does it have an RLS policy?" (§9).
 
 Account deletion is two steps in one flow: delete the `users` row (cascading
 everything), then call Supabase to delete the identity (`tech-stack.md` §4).
+
+*Found in the Slice 9 plan (13 December 2026):* deleting the identity doesn't
+revoke an access token already issued. Our server checks tokens offline
+(`tech-stack.md` §4), so for the rest of its life (an hour, by default) such
+a token is still accepted, and the two handlers that create the `users` row
+(`GET /api/me`, `POST /api/onboarding`) would create it again: an empty
+account, which onboarding could then fill, with no login behind it. So when
+`EnsureUser` actually inserts a row, the server first asks Supabase whether
+the token's user still exists, and refuses if not. That happens about once
+per account, at its first request (`tech-stack.md` §4).
 
 ---
 
