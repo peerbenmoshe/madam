@@ -87,12 +87,33 @@ func TestStats(t *testing.T) {
 	})
 }
 
-// TestStatsAverageRoundsHalfUp pins fam-rules §8's half-up rounding at an
-// exact half, where it differs from banker's rounding: 28.25 shows as 28.3,
-// not 28.2.
+// TestStatsAverageRoundsHalfUp is fam-rules §12.6's A8: half-up rounding
+// at an exact half, where it differs from banker's rounding: 28.25 shows
+// as 28.3, not 28.2.
 func TestStatsAverageRoundsHalfUp(t *testing.T) {
 	s, ok := cycles(t, CycleFacts{Starts: startsWithLengths(date(t, "2026-01-01"), 28, 28, 29, 28)}).Stats()
 	if !ok || s.AverageTenths != 283 {
 		t.Errorf("Stats() = %+v, ok = %v; want AverageTenths 283", s, ok)
+	}
+}
+
+// TestStatsAfterAnEarlierStart is fam-rules §12.6's A9, AC-8's statistics:
+// starts on 1 Mar, 1 Apr and 1 May, then 20 Apr marked as a start too.
+func TestStatsAfterAnEarlierStart(t *testing.T) {
+	starts := []Date{date(t, "2026-03-01"), date(t, "2026-04-01"), date(t, "2026-05-01")}
+	for _, c := range []struct {
+		id     string
+		starts []Date
+		want   Stats
+	}{
+		{"A9a", starts, Stats{Count: 2, AverageTenths: 305, Shortest: 30, Longest: 31, Latest: 30}},
+		{"A9b", append(starts, date(t, "2026-04-20")), Stats{Count: 3, AverageTenths: 203, Shortest: 11, Longest: 31, Latest: 11}},
+	} {
+		t.Run(c.id, func(t *testing.T) {
+			s, ok := cycles(t, CycleFacts{Starts: c.starts}).Stats()
+			if !ok || s != c.want {
+				t.Errorf("Stats() = %+v, ok = %v; want %+v", s, ok, c.want)
+			}
+		})
 	}
 }
