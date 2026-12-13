@@ -40,6 +40,11 @@ for one far over 35 days, the titles without a cycle, its address and the
 way back. The mock's chart works for its four cycles only: from the fifth,
 its dates overlap (measured at 360 and 390px)._
 
+_Amended in the Slice 9 plan (13 December 2026): §6.5 says what Settings
+does where the mock stops: the measurement-time history, the change form,
+undo, the delete question, and every word; §6.1's app bar becomes "Cycles
+Settings"; §5's toast lets taps through._
+
 This file is the **source of truth for how Madam looks and how its screens
 behave to the touch**. `spec-v1.md` says what the app does, and
 `fam-rules.md` says how each rule computes. Where this file and the mock
@@ -155,7 +160,7 @@ Fallback: the system font stack.
 | Time box | The date box's twin: it shows the time as 24-hour "07:05" ("hh:mm" in `muted` while empty), with the native time picker invisibly on top (§9). *Built in Slice 3 (`components/TimeBox.tsx`)* | Every time input: the fixed measurement time, and a reading's time in Slice 4 |
 | Text field | 48px, radius 12, `rule` border, with its label above in bold. Focus is a `berry` border with a `blush` ring. An error shows under it in `danger`, bold. *Added in the design foundation (12 November 2026), from the mock's inputs: the table had no text input* | Email, password, invite code |
 | Bottom sheet | Radius 26 at the top, a handle, over a dimmed backdrop | The day popup |
-| Toast | Ink pill, 2.2 s | "Entry saved", "Entry deleted" |
+| Toast | Ink pill, 2.2 s. Taps go through it (Slice 9 plan) | "Entry saved", "Entry deleted" |
 
 *As built in the design foundation* (`frontend/src/components/`):
 - **Choices are native inputs.** The segmented control and the option
@@ -325,7 +330,8 @@ an entry opens the nearest day with a reading, within about one column per
   and the presets have the row below. They don't fit side by side at 360px:
   the presets are 300px, and with ⓘ the row needs 382px (PR 8, measured).
 - **The app bar keeps "Log out"** until Settings (Slice 9); "Cycles" and
-  "Settings" arrive with their screens.
+  "Settings" arrive with their screens. *Slice 9:* "Cycles  Settings", and
+  "Log out" moves into Settings (§6.5).
 - **The days are columns,** as drawn above: each dot at its column's
   centre, the cycle-start line on its left edge. The spike drew points.
 - **The rows under the plot** are aligned one of three ways, measured
@@ -640,6 +646,72 @@ Three groups: Units (°C/°F), Measurement time (the current time large, the
 history, "Change measurement time"), Account ("Log out", and "Delete
 account" in `danger` with "Deleting your account erases every entry and
 cycle. It can't be undone.").
+
+**In Slice 9** (planned 13 December 2026, approved by Pe'er;
+`tech-stack.md` §3 and §8). The mock shows the three groups and nothing
+after a tap. What it leaves open:
+
+- **Where it is:** `/settings`. The graph's app bar becomes "Cycles
+  Settings": Settings takes "Log out"'s place (§6.1), and "Log out" moves
+  into the Account group. The screen has the app bar without links, then
+  "‹ Graph" in `berry`, as Cycles has, back to the graph as she left it.
+- **Units** is the segmented control, saved the moment it is tapped: no
+  Save button and no toast, because the control already shows what was
+  done. While it saves, it can't be tapped again. If the save fails, it
+  goes back to the unit she had, with "Can't reach the server. Check your
+  connection and try again." under it in `danger`.
+- **Measurement time.** The time in effect is large (2rem, weight 800), and
+  one line under it says since when:
+
+  | Her rows | Under the time |
+  |---|---|
+  | Only onboarding's | Readings taken earlier or later are adjusted to this time. |
+  | A change, started | Since Wednesday 01/04/2026. Readings taken earlier or later are adjusted to this time. |
+  | A change starting after the device's today | From Monday 14/12/2026. Until then, 07:00. |
+
+  The mock's "Since you joined" is dropped: the onboarding time also
+  covers days she backfilled from before she joined (`fam-rules.md` §4).
+  The large time is the latest row's, even before it starts, because the
+  latest row is what a change is checked against.
+- **"Earlier"**, with more than one period: a small heading, then one line
+  per earlier period, newest first, "07:15, 01/02/2026 to 31/03/2026", and
+  for onboarding's, "07:00, until 31/01/2026".
+- **"Undo this change"**, a `berry` text button under the time, only when
+  there is a change. It asks in place, as every question does (§5):
+  "Undo the change to 06:30? From 01/04/2026, readings are adjusted to
+  07:00 again." with "Keep it" and "Undo it". Then the toast "Change
+  undone".
+- **"Change measurement time"** (secondary button) opens the form in its
+  place:
+  - "New time", a time box, empty: as in onboarding, a time that decides
+    adjusted values has to be one she chose.
+  - "Last day of 06:30" (the time in effect), a date box, empty. It
+    refuses a date after the device's today, and one before the current
+    period's start, in the date box's own words ("Pick 01/04/2026 or a
+    later date.").
+  - With both filled, one line says what saving will do: "From Thursday
+    02/04/2026, readings are adjusted to 07:15." This is where a change
+    dated in the past shows that it re-adjusts readings already logged.
+  - The same time as now is refused under the time box: "That's already
+    your measurement time."
+  - "Save change" (primary) and "Cancel" (secondary). Saved: the form
+    closes, the history shows the change, and the toast says
+    "Measurement time changed", by §7's rule.
+- **Account:** "Signed in as" her address, in `muted`; "Log out"
+  (secondary); "Delete account" (the danger button) with the mock's line
+  under it.
+- **"Delete account" asks in place,** like "Delete entry": "Delete your
+  account? Your entries, cycles and settings are erased, and so is your
+  login. This can't be undone." with "Keep my account" (focused) and
+  "Delete everything". Rejected: typing the password again. It would
+  guard against someone holding her unlocked phone, at the cost of
+  another Supabase call and a password field on this screen; two taps,
+  with specific words, match the day screen's delete.
+- **After the deletion** she is logged out, and the log-in screen shows the
+  toast "Account deleted". If her data was erased but her login wasn't,
+  the question is replaced with "Your entries are erased, but your login
+  couldn't be removed just now." and "Try again". If nothing was deleted
+  (offline), "Nothing was deleted. Check your connection and try again."
 
 ## 7. Dates and words
 

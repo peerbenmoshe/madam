@@ -58,6 +58,8 @@ _Amended in the Slice 7 plan (12 December 2026):_ _§3 decides `GET /api/cycles`
 
 _Amended in the Slice 8 plan (13 December 2026):_ _§3 adds the statistics to `GET /api/cycles`; §8 decides the Cycles screen: its address, the bar chart drawn as our own SVG, how it is checked, and the order of the PRs._
 
+_Amended in the Slice 9 plan (13 December 2026):_ _§3 decides the settings routes: the unit as `PATCH /api/me`, the measurement-time history, change and undo, the lock that keeps two changes in order, and the day's `unit`; §4 decides account deletion's handler, the check that stops a deleted account's token from creating it again, and the secret key; §8 decides the Settings screen, the day screen in °F, the checks with a throwaway account, and the order of fourteen PRs._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -993,6 +995,109 @@ whose latest cycle isn't its shortest (30, 27, 28). The same three queries:
 a local median of 3.0 ms and 6.3 ms in two runs of ten reads, the built
 image and the local database (7.1 ms in Slice 7, on another day).
 
+### Decided in the Slice 9 plan (13 December 2026): settings and account
+
+Units, the measurement-time history and its changes, and account deletion.
+Four new routes and one new field, all inside the `/api` subrouter behind
+`RequireUser`. The user is never in a path or a body: it comes from the
+token.
+
+| Route | Body | Answer |
+|---|---|---|
+| `PATCH /api/me` | `{"temperature_unit": "fahrenheit"}` | 200, the `me` of `GET /api/me` |
+| `DELETE /api/me` | none | 204; 502 `identity_not_deleted` (§4) |
+| `GET /api/measurement-times` | none | 200, `{"periods": [...]}` |
+| `POST /api/measurement-times` | `{"last_date": "2026-03-31", "time": "06:30"}` | 201, the periods |
+| `DELETE /api/measurement-times/{from}` | none | 200, the periods |
+
+**The unit is a `PATCH` of `/api/me`.** The unit is a column of `users`, and
+`GET /api/me` already answers it. The body must hold `temperature_unit` and
+nothing else (an unknown field is `bad_request`, as everywhere). A value
+other than `celsius` or `fahrenheit` is 422 `invalid_value`. Rejected:
+`PUT /api/me/unit` (a path for one column), and an `/api/settings`
+resource, which would be a second name for the same row
+(`data-model.md` §8.6).
+
+**`GET /api/days/{date}` gains `unit`,** the account's, at the top level
+beside `fixed_time`. A day without a reading otherwise doesn't tell the
+page which unit to put beside the temperature box. The live page ignores
+a field it doesn't know, so this deploys alone. Nothing else changes: every
+reading already comes in the account's unit, converted by `fam` from the
+stored thousandths (`fam-rules.md` §3.5), and a temperature sent with
+`"unit": "fahrenheit"` is already accepted.
+
+**The periods,** oldest first, with each one's end worked out by the server
+(`fam-rules.md` §4, H1–H2), so the page does no date arithmetic:
+
+```json
+{"periods": [
+  {"from": null, "to": "2026-03-31", "time": "07:00"},
+  {"from": "2026-04-01", "to": null, "time": "06:30"}
+]}
+```
+
+`from` is null for onboarding's `-infinity` row; `to` is null for the
+latest. A change and an undo answer the same list, so the screen redraws
+from the answer without a second request.
+
+**A change** is `fam-rules.md` §4's checks, in that order:
+
+| Refusal | Status | `code` | `field` |
+|---|---|---|---|
+| Not `YYYY-MM-DD`, or no such date | 422 | `invalid_date` | `last_date` |
+| Before 1 January 2000 | 422 | `date_too_early` | `last_date` |
+| After `latest_today` | 422 | `date_in_future` | `last_date` |
+| Not `HH:MM` | 422 | `invalid_time` | `time` |
+| Before the current period's start | 409 | `before_current_period` | `last_date` |
+| The time already in effect | 409 | `same_time` | `time` |
+| Not onboarded (no `-infinity` row yet) | 409 | `not_onboarded` | — |
+
+422 for what is wrong with the value whatever the account holds, 409 for
+what the account's rows refuse (§3's table). The page checks every one of
+them first (`design-brief.md` §6.5); these are the backstop.
+
+**One transaction, with a lock.** "Read the current period, then insert"
+could let two changes at once both pass the check against the same current
+period, and the later-dated one would then be followed by an earlier one.
+So the handler first runs `LockUser` (`SELECT id FROM users WHERE id = $1
+FOR UPDATE`): the second request waits for the first to commit, then reads
+its row. It is the same lock onboarding's `UPDATE … WHERE onboarded_at IS
+NULL` takes. `FOR UPDATE` needs the `UPDATE` privilege, which `madam_app`
+has on `users`. Rejected: one `INSERT … SELECT … WHERE NOT EXISTS`, which
+under `READ COMMITTED` races the same way; `SERIALIZABLE` for this one
+transaction (retries to write and test, for a race one person can only
+cause with two phones).
+
+**An undo** names the change by its start, `DELETE
+/api/measurement-times/2026-04-01`, under the same lock:
+
+| Refusal | Status | `code` |
+|---|---|---|
+| Not a date | 422 | `invalid_date` |
+| No change starts then | 404 | `not_found` |
+| A later change exists | 409 | `not_latest` |
+
+Rejected: `DELETE /api/measurement-times/latest`. Sent twice (a double tap,
+a retry after a timeout), it removes two changes; with the date, the second
+finds nothing. The query itself also refuses to remove a row with a later
+one, or the `-infinity` row (`data-model.md` §4.4), and it needs migration
+`00005`'s `DELETE` grant. That migration is its own PR, then
+`make migrate-prod`, then the endpoint (§6).
+
+**New queries,** each filtered by `user_id` (or `id` on `users`), each
+through `InUserTx`: `SetTemperatureUnit`, `LockUser`, `AddMeasurementTime`,
+`DeleteLatestMeasurementTime` (`:execrows`), and `DeleteUser`, which exists
+since Slice 3 for the cascade test. `EnsureUser` becomes `:execrows`, so
+the handler knows when it inserted (§4).
+
+**AC-16 for each,** through the API and as `madam_app`, looking at the
+caller's own rows too (CLAUDE.md, the Slice 5 lesson):
+- A's unit, change and undo leave B's `users` row and periods byte for
+  byte; A's undo with the date of B's only change is A's `not_found`, and
+  A's own rows are unchanged.
+- A's deletion leaves B's rows in every table, and B's identity.
+- As `madam_app` with B's id set, each new query reaches none of A's rows.
+
 ## 4. Auth: Supabase Auth
 
 ### The pattern (identical whichever provider is used)
@@ -1450,6 +1555,74 @@ in. Later that day, in that session, he onboarded: a `POST` our server
 accepted. An access token lasts an hour, so the server has accepted tokens
 refreshed many times over. That answers the token-refresh question, by
 inference from two observations and not by watching a refresh happen.
+
+### Decided in the Slice 9 plan (13 December 2026): account deletion
+
+The Slice 2 plan decided the order and the key (the table above). This
+section decides the rest.
+
+**`DELETE /api/me`, in this order:**
+1. In one `InUserTx`, `DeleteUser`. The cascade removes every row in every
+   table (`data-model.md` §8.8). Commit.
+2. `DELETE {SUPABASE_URL}/auth/v1/admin/users/{id}` with the secret key,
+   within 5 s. A 404 counts as done: the identity is gone either way, and a
+   retry after a lost answer must succeed.
+3. 204.
+
+If step 1 fails, nothing was deleted: 500 `internal`. If step 2 fails or
+times out, her data is gone and her login isn't: 502 `identity_not_deleted`,
+and the page offers "Try again", which sends the same request (step 1 then
+deletes no row, and that is fine). If she leaves instead, she can still log
+in, to an empty account that starts at onboarding: the cost the Slice 2
+plan accepted. Rejected: calling Supabase before the commit, which would
+read better when Supabase fails (nothing deleted at all), but a commit that
+failed after the identity was gone would leave health data with no login:
+the case the order exists to prevent.
+
+**A token that outlives its identity.** Supabase doesn't revoke an access
+token when it deletes the user, and we check tokens offline, so a token
+issued before the deletion is accepted until it expires (an hour by
+default; madam's setting is not measured). Her other phone, still open,
+would recreate her `users` row on its next `GET /api/me`. So when
+`EnsureUser` reports that it inserted a row, the handler asks Supabase
+`GET {SUPABASE_URL}/auth/v1/user` with the caller's own token and the
+publishable key. If Supabase says there is no such user, the transaction
+rolls back and the answer is 401 `unauthorized`, which signs the page out.
+If Supabase can't be reached, 503 `auth_unavailable`: it fails closed, as a
+token we can't check does. This costs one Supabase request per account,
+at its first request. Rejected: a shorter token lifetime (a dashboard
+setting on two projects; narrower, not closed); a table of deleted ids
+(keeps something of hers after "everything is erased"); accepting it.
+*Assumption, measured before it is built:* that `/auth/v1/user` refuses a
+deleted user's still-valid token.
+
+**The secret key.**
+
+| Where | Name | Value |
+|---|---|---|
+| The server's environment | `SUPABASE_SECRET_KEY` | `sb_secret_…` |
+| madam-prod | Secret Manager `madam-supabase-secret-key`, pinned `:1` in the Makefile as `SUPABASE_SECRET_KEY_SECRET`; `make deploy` passes it with `--set-secrets` | A key made for this in madam-prod's dashboard (Project Settings → API Keys → secret keys), named for its one use |
+| Local | `.env`'s `MADAM_DEV_SECRET_KEY`, copied by the Makefile; `require_supabase_url` refuses to start without it; `make docker-run` passes `-e SUPABASE_SECRET_KEY` | madam-dev's own key, made the same way |
+| CI's smoke test | `sb_secret_ci` | A throwaway: the smoke test never deletes anyone |
+
+- **Required at start-up,** as the hook's two values are: without it,
+  deletion would fail at step 2 every time, and an empty account is not
+  what "delete" promises. It must start with `sb_secret_`, the mirror of
+  the publishable key's check, and the server refuses to start if the two
+  keys are swapped. It is never logged and never served.
+- **`madam-run` gets `secretAccessor` on this secret only,** bound on the
+  secret, as for the others. It is the **5th active version of the free 6**.
+- **Values are added by Pe'er** in his own terminal and dashboard, never
+  through Claude. The production key exists only in Secret Manager.
+- **It is the first key that can do anything to anyone's account.** It is
+  used by one function, for one request, and a separate key can be revoked
+  in the dashboard without touching the publishable one.
+
+**Measured before the handler is built** (a spike on madam-dev, never
+merged, as for the invite code): which header the admin API reads an
+`sb_secret_` key from; what the delete answers for an existing user and
+for one already gone; and what a deleted user's still-valid token gets from
+`/auth/v1/user` and from a refresh. The answers go here, as "As built".
 
 ### Rejected, and when each would win
 
@@ -3676,6 +3849,83 @@ words are `lib/cyclesText.ts`, with tests, like every screen's.
 - **22 deliberate breakages,** each compiled or type-checked first, all
   caught.
 - **The bundle** is 739 kB (216 kB gzipped), 9 kB more than after Slice 7.
+
+### Decided in the Slice 9 plan (13 December 2026): the Settings screen
+
+The screen is `design-brief.md` §6.5; the data is §3's routes.
+
+**Its address is `/settings`,** added to `App.tsx`'s signed-in paths as
+`/cycles` is. "Settings" pushes it with `fromGraph`, so "‹ Graph" is
+`leave(HOME)` (`BackButton`), exactly as on Cycles. It reads `GET /api/me`
+and `GET /api/measurement-times` when it opens and when the tab comes back
+(`useReadAgain`). Its address shows nothing else: the open form, a
+question and the unit's saving are the screen's own state, gone on Back.
+
+**The day screen in °F.** The day screen has been Celsius only, and throws
+on a °F reading (`dayFormFrom`). It now reads the day's `unit` (§3), shows
+it beside the box, sends what she types with it, and checks the box
+against 68.00–122.00 °F. The live line ("counts as …") needs §3.5's two
+conversions in the page:
+
+| Option | For | Against |
+|---|---|---|
+| **Copy them into `lib/adjust.ts`** | The same screen in either unit | More of the one piece of domain logic the page holds (§1.3); the checksum both sides share must cover raw values between two hundredths, as `adjust.ts`'s comment warns |
+| No live line in °F | Nothing copied | A °F user loses the screen's main help |
+
+The copy is the choice, with the Go side's `copy_test.go` and the page's
+test computing one checksum over every °F input, as for °C.
+
+**The graph's °F axis** (`lib/graph.ts`, `AXES.fahrenheit`) was written
+in Slice 6 as an assumption, unseen. It is looked at in the browser now,
+at 14 and 90 days, with a fever.
+
+**How it is checked in a browser:**
+- `settings.mjs`, staged: every state of §6.5 (one period, several, a
+  change starting tomorrow), the form's refusals, the sentence, undo, the
+  unit flipping back on a failed save, the delete question and both of its
+  failures, "Account deleted" on the log-in screen.
+- `day.mjs` gains a °F day; `graph.mjs` the °F axis.
+- `settings-real.mjs`, nothing staged: AC-9 for real (onboarding at 07:00,
+  15 March at 07:45, a change with last date 31 March, then 15 March still
+  adjusted against 07:00 and 2 April against 06:30), AC-27 through the
+  screen, and AC-28 (97.91 °F back as 97.91 °F). The app can't remove a
+  period, so it needs an account with no rows: a fourth delete in
+  `make browser-check`.
+- `delete-real.mjs`, on an account of its own, last. `run.sh` makes it
+  with the admin API (`POST /auth/v1/admin/users`, `email_confirm: true`)
+  and an `@example.com` address, so no email is sent and the invite hook
+  isn't involved (madam-dev has none; admin creation skips it anyway,
+  §4's M8). `curl` sends the secret key from WSL; only the throwaway
+  address and a random letters-and-digits password reach Windows' Node.
+  The pass logs in, onboards, saves an entry and a start, changes the
+  time, and deletes the account through Settings. Then the shell checks:
+  no row with that id in any table that has a `user_id` column (read from
+  the catalog, so a future table is included) nor in `users`, as the local
+  owner; and the admin API's `GET` for the user answers 404. A `trap`
+  removes the identity and the rows if the pass fails halfway. `jq` isn't
+  installed, so the id is cut from the answer with `sed`.
+- **The toast lets taps through** (`pointer-events: none`). It holds
+  nothing to tap, and taking taps only got in the way: `stats-real.mjs`
+  had to wait for it before tapping a row.
+
+**The order of PRs,** one concern each, each deployable:
+1. these documents;
+2. the toast;
+3. `fam`: the change, undo and history, MC1–MC9, U1–U4, H1–H2 first;
+4. migration `00005` alone, then `make migrate-prod` (Pe'er);
+5. the measurement-time routes;
+6. `PATCH /api/me` and the day's `unit`;
+7. a spike on madam-dev, never merged: the admin API and a deleted
+   user's token (§4);
+8. `DELETE /api/me` with the secret key's wiring (merged after Pe'er has
+   made the production secret);
+9. the identity check when a row is created;
+10. the day screen in °F, with the copy and its checksum;
+11. the Settings screen: units, measurement time, log out, the app bar
+    (Pe'er looks before it merges);
+12. "Delete account" on Settings (Pe'er looks before it merges);
+13. the real passes, `settings-real.mjs` and `delete-real.mjs`;
+14. the record.
 
 ## 9. Environments and deployment timing
 

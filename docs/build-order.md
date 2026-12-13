@@ -96,6 +96,10 @@ PRs, without a migration, and gets acceptance criteria (below)._
 _Amended in Slice 8 (13 December 2026): Slice 8 is done. Slice 9 gains what
 it built to reuse (below)._
 
+_Amended in the Slice 9 plan (13 December 2026): Slice 9 is planned as
+fourteen PRs, one of them a spike that is never merged, with one migration,
+and gets acceptance criteria (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -1130,6 +1134,45 @@ since Slice 2; this slice moves it into Settings.
   on an account of its own.
 
 *Acceptance criteria:* AC-9.
+
+*Planned (13 December 2026), approved by Pe'er.* What the lines above
+didn't say:
+- **The screen is `/settings`,** "Cycles  Settings" in the graph's app
+  bar, "‹ Graph" as on Cycles, and "Log out" in its Account group.
+- **The unit is `PATCH /api/me`,** saved on tap. Everything that shows a
+  temperature follows it, **the day screen's input included**, which needs
+  the °F conversions copied into the page's live line, with the shared
+  checksum grown to match.
+- **The measurement time** is `GET` and `POST /api/measurement-times`, under
+  a lock on her `users` row so two changes can't pass the guardrails
+  against the same period. A third guardrail refuses the time already in
+  effect.
+- **The latest change can be undone** (`DELETE
+  /api/measurement-times/{from}`). Without it, a mistyped time could never
+  be corrected for the dates it covers. It needs migration `00005`
+  (`DELETE` on the periods), the slice's one migration.
+- **Account deletion** is our row, then the identity, as decided in Slice
+  2; a failed second step is a "Try again". A token that outlives its
+  identity can't create the account again: Supabase is asked once, when
+  a `users` row would be created.
+- **The secret key** is `SUPABASE_SECRET_KEY`, required at start-up and
+  checked for `sb_secret_`, from `madam-supabase-secret-key:1` in
+  production. A spike on madam-dev measures the admin API first.
+- **Deletion is checked for real on a throwaway account,** made with the
+  admin API by `run.sh` and checked from the shell (no row in any table,
+  no identity), last in `make browser-check`. `settings-real.mjs` checks
+  AC-9 after a fourth delete.
+- **The toast lets taps through.**
+- **New criteria:** AC-27 (the change and undo), AC-28 (°F), AC-29
+  (deletion), with vectors MC1–MC9, U1–U4 and H1–H2.
+- **Claude merges this slice's PRs,** and stops for Pe'er before the
+  Settings screen's, before "Delete account"'s, and before any PR waiting
+  on a manual step: the production secret, and `make migrate-prod`.
+
+The decisions are in `tech-stack.md` (§3: the routes; §4: deletion and the
+key; §8: the screen, the checks and the order of the fourteen PRs),
+`fam-rules.md` (§4, §12.8), `data-model.md` (§4.4, §8.8), `design-brief.md`
+(§5, §6.1, §6.5) and `spec-v1.md` (§2, §7, §11, §12). No new dependency.
 
 ### Slice 10 — v1 review pass
 

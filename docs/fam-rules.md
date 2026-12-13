@@ -34,6 +34,11 @@ _Amended in the Slice 8 plan (13 December 2026): §8 takes the note's exact
 words from `design-brief.md` §6.4; §12.6 gains A8 (half-up at an exact
 half) and A9 (AC-8's statistics)._
 
+_Amended in the Slice 9 plan (13 December 2026): §4 gains a third
+guardrail (not the time already in effect), the order of the checks, the
+undo of the latest change, and the history as periods with an end; §12.8
+gains vectors MC1–MC9, U1–U4 and H1–H2 (AC-27)._
+
 ---
 
 ## 1. Provenance and honesty
@@ -225,6 +230,55 @@ time applied"; `valid_from` is that date **+ 1 day**):
 
 - the last date cannot be in the future;
 - it cannot be earlier than the start of the current period.
+
+*Made exact in the Slice 9 plan (13 December 2026).* The checks run in this
+order, and the first that fails is the answer:
+
+```
+1. last < 1 Jan 2000                     → refused: too early      (§9.1)
+2. last > latest_today(now)              → refused: in the future  (§9.1)
+3. last < current.valid_from             → refused: before the current period
+4. time = current.measurement_time       → refused: the same time
+otherwise                                → a row (last + 1, time)
+```
+
+- **The current period is the latest row,** whatever today is. After a
+  change with "last date = today", the current period starts tomorrow, and
+  until then a further change is refused by rule 2 or 3: that is what undo
+  is for (below).
+- **Rule 3 allows `last = current.valid_from`.** The current period then
+  lasts one day. Its start is then before the new row's, so periods still
+  can't overlap. With only the onboarding row, `current.valid_from` is
+  `-infinity` and rule 3 never refuses.
+- **Rule 4 is the third guardrail** (`spec-v1.md` §7): the same time would
+  change no value and only add a line to the history.
+- **The dates come first,** because they are what the screen's date box
+  can correct without retyping the time.
+- Two changes at once must not both pass rule 3 against the same current
+  period, so the server takes a lock on the user's row before reading
+  (`tech-stack.md` §3). That is the server's business, not this rule's.
+
+**Undo** (added in the Slice 9 plan). The latest row may be removed, and its
+dates go back to the row before it. It is named by its `valid_from`:
+
+```
+undo(from):  no row has valid_from = from   → not found
+             a later row exists             → refused: not the latest
+             otherwise                      → the row is removed
+```
+
+The `-infinity` row is never a `from` the API can name (§9.2 writes a date
+as `YYYY-MM-DD`), so a time is always in effect. Naming the row, rather than
+"the latest", makes a repeated request remove one row, then find none.
+
+**The history** is the rows as periods, oldest first. A period ends the day
+before the next one's start; the onboarding row has no start and the latest
+no end:
+
+```
+period i:  from = valid_from(i)  (none for -infinity)
+           to   = valid_from(i+1) − 1 day  (none for the latest)
+```
 
 ---
 
@@ -801,6 +855,40 @@ a change says 06:30 from 1 April 2026.
 | M3 | 1 Apr 2026 | 06:30 |
 | M4 | 1 Jan 2020, before the account existed | 07:00, from the `-infinity` row |
 | M5 | Only the onboarding row; 1 Jan 2030 | 07:00 |
+
+*Changes, added in the Slice 9 plan (§4).* The rows are 07:00 (onboarding)
+and 06:30 from 1 April 2026, unless the case says otherwise. "Now" is
+13 December 2026 at 10:00 UTC, so `latest_today` is 14 December (§9.1).
+
+| # | Last date | New time | Expected |
+|---|---|---|---|
+| MC1 | 31 Mar 2026 | 07:15 | refused: **before the current period**, which starts 1 April |
+| MC2 | 1 Apr 2026 | 07:15 | accepted: 07:15 from 2 April; 06:30 applied on 1 April only |
+| MC3 | 13 Dec 2026 | 07:15 | accepted: 07:15 from 14 December |
+| MC4 | 14 Dec 2026 | 07:15 | accepted: 14 December has begun at UTC+14 (FD4); 07:15 from 15 December |
+| MC5 | 14 Dec 2026, now 09:59 UTC | 07:15 | refused: **in the future** (FD3) |
+| MC6 | 13 Dec 2026 | 06:30 | refused: **the same time** |
+| MC7 | 31 Mar 2026 | 06:30 | refused: **before the current period**, not the same time: the dates come first |
+| MC8 | Only the onboarding row; 1 Jan 2000 | 06:30 | accepted: 06:30 from 2 January 2000 |
+| MC9 | Only the onboarding row; 31 Dec 1999 | 06:30 | refused: **too early** |
+
+MC1 and MC2 are the edge of rule 3, one day apart; MC7 fixes the order.
+
+*Undo.* The same two rows, unless the case says otherwise.
+
+| # | Rows | Undo | Expected |
+|---|---|---|---|
+| U1 | 07:00; 06:30 from 1 Apr | 1 Apr 2026 | removed; 1 Apr 2026, M3's date, is 07:00 again |
+| U2 | 07:00; 06:30 from 1 Apr; 07:15 from 2 Apr | 1 Apr 2026 | refused: **not the latest** |
+| U3 | 07:00; 06:30 from 1 Apr | 5 May 2026 | **not found** |
+| U4 | Only the onboarding row | 1 Jan 2026 | **not found**: nothing to undo |
+
+*The history.*
+
+| # | Rows | Periods, oldest first |
+|---|---|---|
+| H1 | Only the onboarding row, 07:00 | 07:00, no start, no end |
+| H2 | 07:00; 06:30 from 1 Apr 2026 | 07:00, no start, to 31 Mar 2026; 06:30, from 1 Apr 2026, no end |
 
 ### 12.9 Accepted dates
 

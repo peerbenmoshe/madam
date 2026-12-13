@@ -41,6 +41,11 @@ _Amended in the Slice 8 plan (13 December 2026), approved by Pe'er:_
 - _§10 takes `design-brief.md` §6.4's words: the title is **"Cycle 4, day 8"** (no "#"), and the note is the longer sentence. It says what the list and the bar chart do with **many cycles, a very long one, and the days before a known first start**, and gives the screen its address._
 - _§12 gains **AC-24 to AC-26**: the screen had no criteria of its own beyond AC-8 and AC-12._
 
+_Amended in the Slice 9 plan (13 December 2026), approved by Pe'er:_
+- _§7: a change to the time **already in effect** is refused, and the **latest change can be undone**. Without undo, a mistyped time could never be corrected for the dates it covers: the guardrail forbids a last date before the current period's start. A change dated in the past says which readings it re-adjusts._
+- _§11 says where Settings is and what each group does; §2 says what deleting an account does when its second step fails._
+- _§12 gains **AC-27 to AC-29**: the measurement-time change, Fahrenheit, and account deletion._
+
 ## 1. Purpose
 
 A mobile-friendly web app that replaces a paper FAM/BBT chart. v1 covers recording daily data, charting temperatures, and showing cycle-length statistics. It gives **no fertility verdicts** (interpretation level B).
@@ -56,7 +61,7 @@ The rules implemented are the ones from the paper chart the first user already f
 - A password has at least 8 characters, uses only what an English keyboard types (letters, digits, symbols), and includes at least one letter and one digit. The limit on characters is there because a keyboard left on Hebrew is the usual way to choose a password one can't type again.
 - Sign-up tells the user when the address already has an account, and offers to log in. Asking for a password reset gives the same answer for every address.
 - Logging in lasts: the user stays logged in on a device until she logs out there. Logging out on one device doesn't log out the others.
-- **Account deletion permanently wipes all of the user's data.**
+- **Account deletion permanently wipes all of the user's data.** Her data goes first, then her login (`tech-stack.md` §4). If the login can't be removed, she is told that her data is erased and can try again; the account she can still log in to is empty. A session she still has on another device can't bring the account back.
 
 ## 3. Screens
 
@@ -143,8 +148,10 @@ Late/early measurement is **not** a manual tag. It is derived only from the meas
 - When changing the time, the user also sets the **last date the previous time applied**. The new time applies from the following day.
 - Guardrails:
   - The "last date" can't be in the future.
-  - It can't be earlier than the start of the current period (no overlapping ranges).
-- Changing the time never alters adjusted values for dates covered by earlier periods.
+  - It can't be earlier than the start of the current period (no overlapping ranges). The current period is the latest one, even when it starts tomorrow.
+  - The new time can't be the time already in effect: that change would change nothing, and would only add a line to the history.
+- Changing the time never alters adjusted values for dates covered by earlier periods. A last date in the past does re-adjust the readings already logged after it, which is the point of choosing it; the screen says from which date before she saves.
+- **The latest change can be undone** (added in the Slice 9 plan). Its dates go back to the time before it. Only the latest: undoing an earlier one would leave two periods meeting in the middle of nothing. The onboarding time can't be undone, so a time is always in effect. Undo is how a mistyped time is corrected: undo, then change again.
 - **Dates before sign-up.** The time set during onboarding applies to every date before the first change, including days backfilled from before the account existed. There is never a date without a measurement time in effect.
 
 ## 8. Cycles
@@ -245,9 +252,11 @@ Note that the last two are different holes: a disturbed day is stepped over, a m
 
 ## 11. Settings
 
-- **Units:** °C (default) or °F.
-- **Measurement time:** change flow and history (see section 7).
-- **Account:** log out and delete account.
+Opened from the graph's app bar ("Cycles  Settings"), at `/settings`; "‹ Graph" returns to the graph as she left it. Layout and words: `docs/design-brief.md` §6.5.
+
+- **Units:** °C (default) or °F. Saved as soon as it is tapped. Every temperature the app shows follows it, and the day entry's temperature is typed in it. Stored values never change: Fahrenheit is display and input only (`docs/fam-rules.md` §3.5).
+- **Measurement time:** the time in effect, its history, the change flow and undo (see section 7).
+- **Account:** log out (this device only), and delete account, which asks first.
 
 ## 12. Key acceptance criteria
 
@@ -279,6 +288,10 @@ These are a starting set; more get written per feature during the build. The pre
 - **AC-24 Statistics.** Given completed cycles of 28, 30 and 27 days and a current one, then the Cycles screen shows Average 28.3, Shortest 27, Longest 30 and Latest 27, and once under them "In days, based on 3 completed cycles. The current cycle counts once it ends." Given no completed cycle, it shows no numbers and "Not enough data yet. Stats appear once a cycle has ended." (`docs/fam-rules.md` §12.6).
 - **AC-25 Bar chart.** Then there is one bar per cycle with a known start, oldest on the left, and the current cycle last as a faded, dashed bar labelled "ongoing". A cycle longer than 49 days is cut with a break mark and its length is written above it. Whatever the number of cycles, no two labels overlap and nothing is wider than the phone.
 - **AC-26 From the list to Cycle view.** When the user taps a row, then Cycle view shows that cycle; the phone's Back returns to the Cycles screen, and "‹ Graph" from there to the graph as she left it.
+
+- **AC-27 Changing the measurement time.** Given 07:00 from onboarding and 06:30 from 1 April, when the user gives a last date of 31 March, or one after today, then the change is refused with the reason; a last date of 1 April is accepted, and 06:30 then applies on 1 April only. A change to 06:30 while 06:30 is in effect is refused. Undoing the latest change returns its dates to the time before it, and an earlier change can't be undone (`docs/fam-rules.md` §12.8).
+- **AC-28 Fahrenheit.** Given °F in Settings, then the graph, the day popup and the day entry show °F, and a reading typed as 97.91 °F shows back as 97.91 °F (F1). Back in °C, the same readings show in °C, unchanged.
+- **AC-29 Account deletion.** When the user confirms deleting her account, then no row of hers remains in any table, her login no longer exists, and she is signed out. If the login can't be removed, she is told her data is erased and can try again. A token she still holds can't create the account again.
 
 ## 13. Non-goals for v1
 
