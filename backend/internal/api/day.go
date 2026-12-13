@@ -115,6 +115,11 @@ type dayResponse struct {
 	// FixedTime is her usual measurement time on this date, "HH:MM": what
 	// "Measured at" starts from on a day without a reading.
 	FixedTime string `json:"fixed_time"`
+	// Unit is the account's, "celsius" or "fahrenheit": the unit of every
+	// temperature in this answer, and the one the page shows beside the
+	// temperature box, which a day without a reading can't tell it
+	// (docs/tech-stack.md §3, Slice 9).
+	Unit string `json:"unit"`
 	// Entry is null on a day with no entry.
 	Entry *entryResponse `json:"entry"`
 	// Cycle is what the screen says about cycles (day_cycle.go).
@@ -451,7 +456,7 @@ func writeDayFailure(ctx context.Context, w http.ResponseWriter, what string, er
 // dayResponseFor builds the answer for a day. entry is nil for a day
 // without one.
 func dayResponseFor(date fam.Date, account dayAccount, cycle cycleResponse, entry *db.EntryValues) dayResponse {
-	res := dayResponse{Date: date.String(), FixedTime: account.fixedTime.String(), Cycle: cycle}
+	res := dayResponse{Date: date.String(), FixedTime: account.fixedTime.String(), Unit: string(account.unit), Cycle: cycle}
 	if entry == nil {
 		return res
 	}

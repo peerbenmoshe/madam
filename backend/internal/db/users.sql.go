@@ -102,3 +102,24 @@ func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (User, error) {
 	)
 	return i, err
 }
+
+const setTemperatureUnit = `-- name: SetTemperatureUnit :exec
+UPDATE users
+SET temperature_unit = $1
+WHERE id = $2
+`
+
+type SetTemperatureUnitParams struct {
+	TemperatureUnit TemperatureUnit
+	ID              pgtype.UUID
+}
+
+// SetTemperatureUnit saves the unit the user sees and types temperatures
+// in (docs/spec-v1.md §11). Stored temperatures never change: they are
+// Celsius thousandths whatever this says (docs/fam-rules.md §3.5). Run it
+// through Store.InUserTx: Row Level Security lets a request change no row
+// but its own.
+func (q *Queries) SetTemperatureUnit(ctx context.Context, arg SetTemperatureUnitParams) error {
+	_, err := q.db.Exec(ctx, setTemperatureUnit, arg.TemperatureUnit, arg.ID)
+	return err
+}

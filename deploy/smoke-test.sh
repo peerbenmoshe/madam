@@ -183,6 +183,14 @@ else
 	fail "DELETE /api/days/2026-11-06/entry without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}}; got $status '$(head -c 120 "$tmp/body")'"
 fi
 
+# Her unit (Slice 9), refused before the body is read.
+status=$(fetch /api/me -X PATCH -H 'Content-Type: application/json' --data '{"temperature_unit":"fahrenheit"}')
+if [ "$status" = 401 ] && is_api_error unauthorized && [ "$(header Cache-Control)" = no-store ]; then
+	pass "PATCH /api/me without a token: 401 as a JSON error, no-store"
+else
+	fail "PATCH /api/me without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}} with no-store; got $status '$(head -c 120 "$tmp/body")'"
+fi
+
 # An unknown API path answers in the same shape.
 status=$(fetch /api/nope)
 if [ "$status" = 404 ] && is_api_error not_found; then

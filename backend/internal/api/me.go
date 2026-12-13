@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -72,6 +73,80 @@ func handleMe(store UserStore) http.HandlerFunc {
 			return
 		}
 
+		writeJSON(ctx, w, http.StatusOK, meResponseFor(user))
+	}
+}
+
+// meChangeMaxBytes caps PATCH /api/me's body. A valid one is under fifty
+// bytes.
+const meChangeMaxBytes = 4 << 10
+
+// fieldTemperatureUnit is PATCH /api/me's one field, as errors name it.
+const fieldTemperatureUnit = "temperature_unit"
+
+// meChangeRequest is the body of PATCH /api/me. The unit is the only
+// setting the account row holds that she may change; an unknown field is
+// refused by readJSON.
+type meChangeRequest struct {
+	TemperatureUnit *string `json:"temperature_unit"`
+}
+
+// handlePatchMe answers PATCH /api/me (docs/tech-stack.md §3): it saves
+// the unit she sees and types temperatures in, and answers what GET
+// /api/me would. Before onboarding there is nothing to show in a unit, and
+// this route creates no row, so it is 409 not_onboarded.
+func handlePatchMe(store UserStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
+		defer cancel()
+		id, ok := UserID(ctx)
+		if !ok {
+			// The route was mounted without RequireUser: our bug.
+			slog.ErrorContext(ctx, "me change: no user id in the request's context")
+			writeInternalError(ctx, w)
+			return
+		}
+
+		var req meChangeRequest
+		if !readJSON(w, r, meChangeMaxBytes, &req) {
+			return
+		}
+		if req.TemperatureUnit == nil {
+			writeError(ctx, w, http.StatusUnprocessableEntity, apiError{Code: codeMissingField, Field: fieldTemperatureUnit,
+				Message: "temperature_unit is required"})
+			return
+		}
+		unit := db.TemperatureUnit(*req.TemperatureUnit)
+		if !unit.Valid() {
+			writeError(ctx, w, http.StatusUnprocessableEntity, apiError{Code: codeInvalidValue, Field: fieldTemperatureUnit,
+				Message: "temperature_unit must be celsius or fahrenheit"})
+			return
+		}
+
+		var user db.User
+		err := store.InUserTx(ctx, id, func(q *db.Queries) error {
+			if _, err := onboardedUser(ctx, q, id); err != nil {
+				return err
+			}
+			if err := q.SetTemperatureUnit(ctx, db.SetTemperatureUnitParams{TemperatureUnit: unit, ID: id}); err != nil {
+				return fmt.Errorf("set the unit: %w", err)
+			}
+			var err error
+			if user, err = q.GetUser(ctx, id); err != nil {
+				return fmt.Errorf("read the user's row: %w", err)
+			}
+			return nil
+		})
+		if errors.Is(err, errNotOnboarded) {
+			writeError(ctx, w, http.StatusConflict,
+				apiError{Code: codeNotOnboarded, Message: "the account hasn't onboarded; nothing was changed"})
+			return
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "me change: database", "err", err)
+			writeInternalError(ctx, w)
+			return
+		}
 		writeJSON(ctx, w, http.StatusOK, meResponseFor(user))
 	}
 }

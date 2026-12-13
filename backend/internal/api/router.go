@@ -66,6 +66,8 @@ func newRouter(db Pinger, users UserStore, auth Authenticator, signUpHook http.H
 			r.Use(RequireUser(auth))
 
 			r.Get("/me", handleMe(users))
+			// Her unit (Settings, Slice 9). The only setting on her row.
+			r.Patch("/me", handlePatchMe(users))
 			r.Post("/onboarding", handleOnboarding(users, now))
 
 			// A day is addressed by its date, YYYY-MM-DD. The user is
