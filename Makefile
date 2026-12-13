@@ -273,9 +273,10 @@ psql-app:
 # the LOCAL database only, whatever DB says. The id is passed to psql as a
 # value (:'id'), never pasted into the SQL.
 #
-# They are deleted a second time before cycle-real.mjs: where her cycles
-# begin depends on every row she has, so that pass starts from none. It runs
-# even when an earlier script failed, and either failure is the target's.
+# They are deleted a second time before cycle-real.mjs and a third before
+# stats-real.mjs: where her cycles begin depends on every row she has, so
+# each of those passes starts from none. Each runs even when an earlier
+# script failed, and any failure is the target's.
 define delete_check_account
 if [ -n "$$MADAM_CHECK_USER_ID" ]; then \
 	  echo "DELETE FROM users WHERE id = :'id'::uuid;" | \
@@ -286,7 +287,9 @@ endef
 browser-check:
 	@$(delete_check_account)
 	@status=0; sh deploy/browser-check/run.sh || status=1; \
-	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" cycle-real.mjs && exit $$status
+	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" cycle-real.mjs || status=1; \
+	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" stats-real.mjs || status=1; \
+	exit $$status
 
 # Regenerates backend/internal/db from the migrations and the .sql queries.
 # Run after touching either; never edit the generated files.
