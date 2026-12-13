@@ -253,9 +253,8 @@ try {
   await screen("r-stats");
 
   // ---- AC-26 against the real server ----
-  // The last save's toast floats over the list for 2.2s and takes a tap,
-  // as it does on the graph: wait for it to go, as she would see it go.
-  await waitFor(`!document.querySelector('[role="status"]')`, "the toast to go");
+  // The last save's toast may still float over the list: taps go through
+  // it (design-brief.md §5), so nothing waits for it.
   await tapRow("Cycle 1");
   await loaded(d30, d16);
   check("AC-26: a row opens its cycle in Cycle view", (await address()) === `/?view=cycle&cycle=${d30}` && (await viewTitle()) === `Cycle 1 | ${dmy(d30)} to ${dmy(d16)}`, `${await address()} ${await viewTitle()}`);
