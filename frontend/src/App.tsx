@@ -7,9 +7,10 @@ import { ApiError, fetchMe } from "./lib/api.ts";
 import type { Me } from "./lib/api.ts";
 import { accountProblem } from "./lib/authText.ts";
 import { leave, navigate, usePath } from "./lib/router.ts";
-import { HOME, dayOfPath } from "./lib/routes.ts";
+import { CYCLES_PAGE, HOME, dayOfPath } from "./lib/routes.ts";
 import { useToday } from "./lib/useToday.ts";
 import { useAuth } from "./lib/useAuth.ts";
+import { CyclesPage } from "./pages/CyclesPage.tsx";
 import { DayPage } from "./pages/DayPage.tsx";
 import DesignPage from "./pages/DesignPage.tsx";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage.tsx";
@@ -34,10 +35,11 @@ export default function App() {
   return <Account path={path} />;
 }
 
-// The paths a signed-in person can be on: the home page, and a day's own
-// address, whose date SignedIn checks once it knows her account.
+// The paths a signed-in person can be on: the home page, the Cycles screen,
+// and a day's own address, whose date SignedIn checks once it knows her
+// account.
 function isSignedInPath(path: string): boolean {
-  return path === HOME || path.startsWith("/day/");
+  return path === HOME || path === CYCLES_PAGE || path.startsWith("/day/");
 }
 
 // The paths a signed-out person can be on. "/" is the log-in screen.
@@ -137,19 +139,25 @@ function SignedIn({ session, path }: { session: Session; path: string }) {
     leave(HOME);
   }, []);
 
-  // The day the address names, once she may see days at all.
-  const day =
-    account.state === "ready" && account.me.onboarded_at !== null
-      ? dayOfPath(path, today)
-      : null;
+  // The day the address names, or the Cycles screen, once she may see
+  // either at all.
+  const onboarded =
+    account.state === "ready" && account.me.onboarded_at !== null;
+  const day = onboarded ? dayOfPath(path, today) : null;
+  const cycles = onboarded && path === CYCLES_PAGE;
 
   // The address names the screen that is shown. Anything else, a day she
   // can't open or any address before onboarding, becomes the home page's.
   useEffect(() => {
-    if (account.state !== "checking" && path !== HOME && day === null) {
+    if (
+      account.state !== "checking" &&
+      path !== HOME &&
+      day === null &&
+      !cycles
+    ) {
       navigate(HOME, { replace: true });
     }
-  }, [account.state, path, day]);
+  }, [account.state, path, day, cycles]);
 
   useEffect(() => {
     // Ignore an answer that arrives after the page has gone.
@@ -196,6 +204,8 @@ function SignedIn({ session, path }: { session: Session; path: string }) {
         <>
           {day !== null ? (
             <DayPage date={day} onDone={dayDone} onNotOnboarded={readAgain} />
+          ) : cycles ? (
+            <CyclesPage today={today} onNotOnboarded={readAgain} />
           ) : (
             <HomePage today={today} onNotOnboarded={readAgain} />
           )}
