@@ -103,6 +103,27 @@ func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (User, error) {
 	return i, err
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id
+FROM users
+WHERE id = $1
+FOR UPDATE
+`
+
+// LockUser locks the user's own row until the transaction ends, and
+// returns its id (pgx.ErrNoRows when she has no row). A measurement-time
+// change or undo takes it before reading her periods, so a second request
+// at once waits, then reads the first one's row (docs/tech-stack.md §3).
+// FOR UPDATE needs the UPDATE privilege, which madam_app has on users. Run
+// it through Store.InUserTx: Row Level Security hides, and so never
+// locks, any other user's row.
+func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const setTemperatureUnit = `-- name: SetTemperatureUnit :exec
 UPDATE users
 SET temperature_unit = $1

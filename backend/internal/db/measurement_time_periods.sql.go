@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addMeasurementTime = `-- name: AddMeasurementTime :exec
+INSERT INTO measurement_time_periods (user_id, valid_from, measurement_time)
+VALUES ($1, $2, $3)
+`
+
+type AddMeasurementTimeParams struct {
+	UserID          pgtype.UUID
+	ValidFrom       pgtype.Date
+	MeasurementTime pgtype.Time
+}
+
+// AddMeasurementTime writes a change of the fixed measurement time, from
+// valid_from on (docs/fam-rules.md §4). The handler has already checked
+// the change with fam.Schedule.Change, under LockUser, so the row starts
+// after every row she has. Run it through Store.InUserTx: the policy's
+// WITH CHECK refuses any user_id but the request's.
+func (q *Queries) AddMeasurementTime(ctx context.Context, arg AddMeasurementTimeParams) error {
+	_, err := q.db.Exec(ctx, addMeasurementTime, arg.UserID, arg.ValidFrom, arg.MeasurementTime)
+	return err
+}
+
 const createFirstMeasurementTime = `-- name: CreateFirstMeasurementTime :exec
 INSERT INTO measurement_time_periods (user_id, valid_from, measurement_time)
 VALUES ($1, '-infinity', $2)
@@ -30,6 +51,40 @@ type CreateFirstMeasurementTimeParams struct {
 func (q *Queries) CreateFirstMeasurementTime(ctx context.Context, arg CreateFirstMeasurementTimeParams) error {
 	_, err := q.db.Exec(ctx, createFirstMeasurementTime, arg.UserID, arg.MeasurementTime)
 	return err
+}
+
+const deleteLatestMeasurementTime = `-- name: DeleteLatestMeasurementTime :execrows
+DELETE FROM measurement_time_periods AS this
+WHERE this.user_id = $1
+  AND this.valid_from = $2
+  AND this.valid_from <> '-infinity'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM measurement_time_periods AS later
+      WHERE later.user_id = $1
+        AND later.valid_from > $2
+  )
+`
+
+type DeleteLatestMeasurementTimeParams struct {
+	UserID    pgtype.UUID
+	ValidFrom pgtype.Date
+}
+
+// DeleteLatestMeasurementTime is undo (docs/fam-rules.md §4): it removes
+// the user's change that starts on valid_from, only if no later change
+// exists and never onboarding's -infinity row, and returns how many rows
+// it removed (0 or 1). The handler checks both first with
+// fam.Schedule.CheckUndo; the query says them again so that a mistake
+// there can't open a gap in the middle of her history
+// (docs/data-model.md §4.4). Both halves filter by user_id: the later row
+// that blocks an undo must be hers. Run it through Store.InUserTx.
+func (q *Queries) DeleteLatestMeasurementTime(ctx context.Context, arg DeleteLatestMeasurementTimeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLatestMeasurementTime, arg.UserID, arg.ValidFrom)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listMeasurementTimePeriods = `-- name: ListMeasurementTimePeriods :many

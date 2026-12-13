@@ -69,6 +69,12 @@ const (
 	// The account's state refuses it: 409.
 	codeAlreadyOnboarded = "already_onboarded"
 	codeNotOnboarded     = "not_onboarded"
+	// A measurement-time change her rows refuse (docs/fam-rules.md §4): a
+	// last date before the current period's start, or the time already in
+	// effect. And an undo of a change a later one follows.
+	codeBeforeCurrentPeriod = "before_current_period"
+	codeSameTime            = "same_time"
+	codeNotLatest           = "not_latest"
 
 	// She must be asked first: 409 too. Nothing is wrong with the request;
 	// it is saved once it comes again with this code's name in "confirmed"
