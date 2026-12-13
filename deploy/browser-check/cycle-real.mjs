@@ -188,7 +188,7 @@ try {
 
   // ---- nothing yet ----
   const empty = await api("GET", "/api/cycles");
-  check("GET /api/cycles with nothing: no cycle, nothing before", empty.status === 200 && q(empty.body) === q({ before: null, cycles: [] }), q(empty));
+  check("GET /api/cycles with nothing: no cycle, nothing before", empty.status === 200 && q(empty.body) === q({ before: null, cycles: [], stats: null }), q(empty));
   await goto("/?view=cycle");
   await loaded(today, today);
   check("the page: \"No cycle yet\", today alone", (await title()) === `No cycle yet | ${dmy(today)} to today`, await title());
@@ -213,6 +213,8 @@ try {
   check("GET /api/cycles: the unknown-start cycle, then 23 days, then the current one", q(two.body) === q({
     before: { kind: "unknown", from: d40, to: d29 },
     cycles: [{ number: 1, start: d28, end: d6, length: 23 }, { number: 2, start: d5, end: null, length: null }],
+    // One completed cycle of 23 days; the current one doesn't count yet.
+    stats: { count: 1, average_tenths: 230, shortest: 23, longest: 23, latest: 23 },
   }), q(two.body));
 
   // ---- the page walks through them ----
