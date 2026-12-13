@@ -367,7 +367,7 @@ var tableGrants = map[string][]string{
 	"goose_db_version":         nil,
 	"users":                    {"SELECT", "INSERT", "UPDATE", "DELETE"},
 	"cycle_starts":             {"SELECT", "INSERT", "DELETE"},
-	"measurement_time_periods": {"SELECT", "INSERT"},
+	"measurement_time_periods": {"SELECT", "INSERT", "DELETE"},
 	"entries":                  {"SELECT", "INSERT", "UPDATE", "DELETE"},
 }
 
