@@ -43,3 +43,13 @@ WHERE id = sqlc.arg(id)
 -- Security lets a request delete no row but its own.
 DELETE FROM users
 WHERE id = sqlc.arg(id);
+
+-- name: SetTemperatureUnit :exec
+-- SetTemperatureUnit saves the unit the user sees and types temperatures
+-- in (docs/spec-v1.md §11). Stored temperatures never change: they are
+-- Celsius thousandths whatever this says (docs/fam-rules.md §3.5). Run it
+-- through Store.InUserTx: Row Level Security lets a request change no row
+-- but its own.
+UPDATE users
+SET temperature_unit = sqlc.arg(temperature_unit)
+WHERE id = sqlc.arg(id);

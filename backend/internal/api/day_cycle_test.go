@@ -243,7 +243,7 @@ func TestDaySavesACycleStart(t *testing.T) {
 
 	t.Run("a start on its own, on a day without an entry: nothing asked, no entry made", func(t *testing.T) {
 		wantDay(t, put("2026-03-29", `{"cycle_start":true}`),
-			`{"date":"2026-03-29","fixed_time":"07:00","entry":null,"cycle":{"day":{"kind":"in_cycle","number":2,"day":1},"is_start":true,"start_number":2,"suggest_if_bleeding":false}}`)
+			`{"date":"2026-03-29","fixed_time":"07:00","unit":"celsius","entry":null,"cycle":{"day":{"kind":"in_cycle","number":2,"day":1},"is_start":true,"start_number":2,"suggest_if_bleeding":false}}`)
 		wantStarts(t, "2026-03-01", "2026-03-29")
 		if row, found := storedEntry(t, s.store, a, "2026-03-29"); found {
 			t.Errorf("an entry was stored: %+v", row)
@@ -276,7 +276,7 @@ func TestDaySavesACycleStart(t *testing.T) {
 	bleedingEntry := strings.Replace(emptyEntryAnswered, `"bleeding":"none"`, `"bleeding":"bleeding"`, 1)
 	t.Run("an entry and a start, saved together", func(t *testing.T) {
 		wantDay(t, put("2026-06-10", `{"entry":{`+level("bleeding")+`},"cycle_start":true,"confirmed":["no_temperature"]}`),
-			`{"date":"2026-06-10","fixed_time":"07:00","entry":`+bleedingEntry+`,"cycle":{"day":{"kind":"in_cycle","number":5,"day":1},"is_start":true,"start_number":5,"suggest_if_bleeding":false}}`)
+			`{"date":"2026-06-10","fixed_time":"07:00","unit":"celsius","entry":`+bleedingEntry+`,"cycle":{"day":{"kind":"in_cycle","number":5,"day":1},"is_start":true,"start_number":5,"suggest_if_bleeding":false}}`)
 		wantStarts(t, "2026-03-01", "2026-03-29", "2026-04-20", "2026-05-01", "2026-06-10")
 	})
 	t.Run("an entry saved without cycle_start leaves the start as it was", func(t *testing.T) {
@@ -287,7 +287,7 @@ func TestDaySavesACycleStart(t *testing.T) {
 	t.Run("false removes the start, and the entry stays, in the answer too", func(t *testing.T) {
 		withNotes := strings.Replace(bleedingEntry, `"notes":null`, `"notes":"heavy"`, 1)
 		wantDay(t, put("2026-06-10", `{"cycle_start":false}`),
-			`{"date":"2026-06-10","fixed_time":"07:00","entry":`+withNotes+`,"cycle":{"day":{"kind":"in_cycle","number":4,"day":41},"is_start":false,"start_number":5,"suggest_if_bleeding":true}}`)
+			`{"date":"2026-06-10","fixed_time":"07:00","unit":"celsius","entry":`+withNotes+`,"cycle":{"day":{"kind":"in_cycle","number":4,"day":41},"is_start":false,"start_number":5,"suggest_if_bleeding":true}}`)
 		wantStarts(t, "2026-03-01", "2026-03-29", "2026-04-20", "2026-05-01")
 		if _, found := storedEntry(t, s.store, a, "2026-06-10"); !found {
 			t.Error("the entry went with the start")
@@ -295,7 +295,7 @@ func TestDaySavesACycleStart(t *testing.T) {
 	})
 	t.Run("false on a day that isn't a start: not an error", func(t *testing.T) {
 		wantDay(t, put("2026-06-11", `{"cycle_start":false}`),
-			`{"date":"2026-06-11","fixed_time":"07:00","entry":null,"cycle":{"day":{"kind":"in_cycle","number":4,"day":42},"is_start":false,"start_number":5,"suggest_if_bleeding":false}}`)
+			`{"date":"2026-06-11","fixed_time":"07:00","unit":"celsius","entry":null,"cycle":{"day":{"kind":"in_cycle","number":4,"day":42},"is_start":false,"start_number":5,"suggest_if_bleeding":false}}`)
 		wantStarts(t, "2026-03-01", "2026-03-29", "2026-04-20", "2026-05-01")
 	})
 
