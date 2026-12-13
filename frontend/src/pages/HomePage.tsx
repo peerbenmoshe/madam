@@ -69,6 +69,7 @@ import {
   useSearch,
 } from "../lib/router.ts";
 import {
+  CYCLES_PAGE,
   HOME,
   dayPath,
   graphOfAddress,
@@ -76,6 +77,8 @@ import {
   type GraphAddress,
 } from "../lib/routes.ts";
 import { useShowRaw } from "../lib/showRaw.ts";
+import { CYCLES } from "../lib/cyclesText.ts";
+import { useReadAgain } from "../lib/useReadAgain.ts";
 import { useLogOut } from "../lib/useLogOut.ts";
 
 // The home screen: her temperatures over the window the address names
@@ -120,21 +123,6 @@ const RANGE_OPTIONS = [
   ...PRESETS.map((n) => ({ value: String(n), label: String(n) })),
   { value: CUSTOM_VALUE, label: CUSTOM },
 ];
-
-// useReadAgain counts the times the tab came back into view.
-function useReadAgain(): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    const again = () => {
-      if (document.visibilityState === "visible") {
-        setCount((n) => n + 1);
-      }
-    };
-    document.addEventListener("visibilitychange", again);
-    return () => document.removeEventListener("visibilitychange", again);
-  }, []);
-  return count;
-}
 
 // What a failed read of the graph or the cycles comes to: the message to
 // show in the chart's place, or the app reading her account again.
@@ -363,6 +351,10 @@ export function HomePage({ today, onNotOnboarded }: Props) {
     // it (Toast.tsx), as the day screen's Save does.
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4">
       <AppBar>
+        {/* Pushed with the graph's state, so "‹ Graph" comes back here. */}
+        <NavLink onClick={() => navigate(CYCLES_PAGE, { fromGraph: true })}>
+          {CYCLES}
+        </NavLink>
         <NavLink disabled={logOut.busy} onClick={logOut.logOut}>
           {LOG_OUT}
         </NavLink>

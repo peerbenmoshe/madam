@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AppBar } from "../components/AppBar.tsx";
+import { BackButton } from "../components/BackButton.tsx";
 import { Button, DangerButton } from "../components/Button.tsx";
 import { Chips, OptionButtons } from "../components/Choices.tsx";
 import { DateBox } from "../components/DateBox.tsx";
@@ -344,23 +345,7 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
   return (
     <main className="mx-auto max-w-md px-4">
       <AppBar />
-      <button
-        type="button"
-        onClick={() => leave(HOME)}
-        className="text-berry -ml-1 flex min-h-11 cursor-pointer items-center gap-1 font-bold"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4">
-          <path
-            d="M10 3 5 8l5 5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        {BACK}
-      </button>
+      <BackButton onClick={() => leave(HOME)}>{BACK}</BackButton>
 
       <div className="pt-1 pb-5">
         <h1 className="text-[1.75rem] leading-[1.15] font-extrabold tracking-[-0.015em] text-balance">
