@@ -20,7 +20,7 @@ import {
   BACK,
   BLEEDING_LABEL,
   BLEEDING_OPTIONS,
-  CELSIUS,
+  unitSymbolOf,
   CERVIX_LABEL,
   CYCLE_START_LABEL,
   DATE_LABEL,
@@ -53,7 +53,7 @@ import {
   SHOW_ALL,
   SYMPTOMS_LABEL,
   SYMPTOM_OPTIONS,
-  TEMPERATURE_EXAMPLE,
+  temperatureExample,
   TEMPERATURE_LABEL,
   amountFrom,
   amountText,
@@ -409,8 +409,8 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
               <TemperatureBox
                 ref={temperatureRef}
                 label={TEMPERATURE_LABEL}
-                unit={CELSIUS}
-                placeholder={TEMPERATURE_EXAMPLE}
+                unit={unitSymbolOf(form.unit)}
+                placeholder={temperatureExample(form.unit)}
                 value={form.temperature}
                 onChange={(temperature) => change({ temperature })}
                 error={problems.temperature ?? fieldRefusal("temperature")}

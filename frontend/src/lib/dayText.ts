@@ -7,7 +7,7 @@
 // The server's own messages are never shown: they are written for a
 // developer, and the page reads only the code (docs/tech-stack.md §3).
 
-import { countsAs } from "./adjust.ts";
+import { countsAs, countsAsFahrenheit } from "./adjust.ts";
 import { OFFLINE, SESSION_REFUSED, TRY_AGAIN } from "./authText.ts";
 import {
   EARLIEST_DATE,
@@ -16,8 +16,9 @@ import {
   formatDateLong,
 } from "./date.ts";
 import {
+  type Unit,
   formatTemperature,
-  isPossibleCelsius,
+  isPossibleTemperature,
   parseTemperature,
 } from "./temperature.ts";
 import { isTimeOfDay, minutesOfDay } from "./time.ts";
@@ -45,7 +46,7 @@ export type Symptom = "breast_tenderness" | "bloating" | "pms";
 // A temperature on the wire: whole hundredths, and the unit they are in.
 export type Temperature = {
   hundredths: number;
-  unit: "celsius" | "fahrenheit";
+  unit: Unit;
 };
 
 // An entry, as the API sends and reads it (backend/internal/api/day.go).
@@ -92,6 +93,9 @@ export type Day = {
   date: string;
   // Her usual measurement time on that date, "HH:MM".
   fixed_time: string;
+  // The account's unit: every temperature in the answer is in it, and the
+  // box takes one in it (docs/tech-stack.md §3, Slice 9).
+  unit: Unit;
   // null on a day with no entry.
   entry: Entry | null;
   cycle: DayCycle;
@@ -121,7 +125,20 @@ export const BACK = "Back";
 export const DATE_LABEL = "Date";
 export const TEMPERATURE_LABEL = "Temperature";
 export const TEMPERATURE_EXAMPLE = "36.45";
+// The same reading in °F: 36.45 °C is 97.61 °F.
+export const TEMPERATURE_EXAMPLE_F = "97.61";
 export const CELSIUS = "°C";
+export const FAHRENHEIT = "°F";
+
+// The unit as it is written beside a number.
+export function unitSymbolOf(unit: Unit): string {
+  return unit === "celsius" ? CELSIUS : FAHRENHEIT;
+}
+
+// The box's example, in her unit.
+export function temperatureExample(unit: Unit): string {
+  return unit === "celsius" ? TEMPERATURE_EXAMPLE : TEMPERATURE_EXAMPLE_F;
+}
 export const MEASURED_AT_LABEL = "Measured at";
 export const CYCLE_START_LABEL = "Cycle starts on this day";
 export const BLEEDING_LABEL = "Bleeding";
@@ -168,8 +185,13 @@ export const GO_TO_TODAY = "Go to today's entry";
 export const DATE_NEEDED = "Pick a date.";
 export const TEMPERATURE_NOT_A_NUMBER =
   "Enter the temperature as a number, like 36.45.";
+export const TEMPERATURE_NOT_A_NUMBER_F =
+  "Enter the temperature as a number, like 97.61.";
 export const TEMPERATURE_IMPOSSIBLE =
   "That isn't a body temperature. Enter a value between 20.00 and 50.00 °C.";
+// The same limits, which are exactly 68.00 to 122.00 °F.
+export const TEMPERATURE_IMPOSSIBLE_F =
+  "That isn't a body temperature. Enter a value between 68.00 and 122.00 °F.";
 export const TIME_NEEDED = "Pick a time.";
 export const NOTES_TOO_LONG = "Keep the notes under 2,000 characters.";
 export const DESCRIPTION_TOO_LONG =
@@ -325,6 +347,9 @@ export function otherDayNotice(date: string, today: string): string {
 // The fields from sensation down are under "Show all fields". Closed, they
 // are still sent: saving replaces the whole entry.
 export type DayForm = {
+  // The unit the temperature is typed in: the day's, never changed on
+  // this screen.
+  unit: Unit;
   temperature: string;
   // "HH:MM", or "" when she cleared it.
   measuredAt: string;
@@ -351,15 +376,16 @@ export type DayForm = {
 // usual time for that date. An entry without a temperature gets the usual
 // time too, ready for when she adds one.
 //
-// This screen is Celsius only until the unit can be changed (Slice 9). A
-// Fahrenheit temperature would be shown with the wrong unit beside it, so
-// it throws instead: no account can be set to Fahrenheit yet.
+// The temperature is typed in the day's unit, the account's. The server
+// sends the reading in that unit too; one in another would be shown with
+// the wrong unit beside it, so that throws: it is a bug, not her data.
 export function dayFormFrom(day: Day): DayForm {
   const entry = day.entry;
-  if (entry?.temperature && entry.temperature.unit !== "celsius") {
-    throw new Error("dayFormFrom: this screen shows Celsius only");
+  if (entry?.temperature && entry.temperature.unit !== day.unit) {
+    throw new Error("dayFormFrom: the reading isn't in the day's unit");
   }
   return {
+    unit: day.unit,
     temperature: entry?.temperature
       ? formatTemperature(entry.temperature.hundredths)
       : "",
@@ -406,11 +432,16 @@ export type DayProblems = {
 export function dayProblems(form: DayForm): DayProblems {
   const problems: DayProblems = {};
   const typed = parseTemperature(form.temperature);
+  const celsius = form.unit === "celsius";
   if (typed.kind === "invalid") {
-    problems.temperature = TEMPERATURE_NOT_A_NUMBER;
+    problems.temperature = celsius
+      ? TEMPERATURE_NOT_A_NUMBER
+      : TEMPERATURE_NOT_A_NUMBER_F;
   } else if (typed.kind === "value") {
-    if (!isPossibleCelsius(typed.hundredths)) {
-      problems.temperature = TEMPERATURE_IMPOSSIBLE;
+    if (!isPossibleTemperature(typed.hundredths, form.unit)) {
+      problems.temperature = celsius
+        ? TEMPERATURE_IMPOSSIBLE
+        : TEMPERATURE_IMPOSSIBLE_F;
     }
     if (!isTimeOfDay(form.measuredAt)) {
       problems.measuredAt = TIME_NEEDED;
@@ -479,7 +510,7 @@ function entryFrom(form: DayForm): Entry {
   const hasReading = typed.kind === "value";
   return {
     temperature: hasReading
-      ? { hundredths: typed.hundredths, unit: "celsius" }
+      ? { hundredths: typed.hundredths, unit: form.unit }
       : null,
     measured_at: hasReading ? form.measuredAt : null,
     bleeding: form.bleeding,
@@ -528,7 +559,7 @@ export function questionFor(name: QuestionName, form: DayForm): Ask {
       // the question still has to read as a sentence.
       const shown =
         typed.kind === "value"
-          ? `${formatTemperature(typed.hundredths)} ${CELSIUS}`
+          ? `${formatTemperature(typed.hundredths)} ${unitSymbolOf(form.unit)}`
           : "This temperature";
       return {
         name,
@@ -687,7 +718,7 @@ export type LiveLine = { before: string; value?: string; after?: string };
 // lib/adjust.ts's, the copy of the server's arithmetic; what is saved and
 // drawn is always the server's own.
 export function liveLine(
-  form: Pick<DayForm, "temperature" | "measuredAt">,
+  form: Pick<DayForm, "unit" | "temperature" | "measuredAt">,
   fixedTime: string,
 ): LiveLine {
   const fixed = minutesOfDay(fixedTime);
@@ -698,7 +729,10 @@ export function liveLine(
   const when = `${Math.abs(off)} min ${off > 0 ? "late" : "early"}`;
 
   const typed = parseTemperature(form.temperature);
-  if (typed.kind !== "value" || !isPossibleCelsius(typed.hundredths)) {
+  if (
+    typed.kind !== "value" ||
+    !isPossibleTemperature(typed.hundredths, form.unit)
+  ) {
     return off === 0
       ? { before: `Your usual time is ${fixedTime}.` }
       : {
@@ -708,13 +742,29 @@ export function liveLine(
   if (off === 0) {
     return { before: "Measured at your usual time, so no adjustment." };
   }
-  const counted = countsAs(typed.hundredths, measured, fixed);
-  if (counted === typed.hundredths) {
+  // In °C a value counts as adjusted when it differs; in °F, Celsius
+  // still decides (fam-rules §3.4), so the shown value can't be the test.
+  const counted =
+    form.unit === "celsius"
+      ? countsAsCelsius(typed.hundredths, measured, fixed)
+      : countsAsFahrenheit(typed.hundredths, measured, fixed);
+  if (!counted.adjusted) {
     return { before: `Measured ${when}. Too little to change the value.` };
   }
   return {
     before: `Measured ${when}, so it counts as `,
-    value: `${formatTemperature(counted)} ${CELSIUS}`,
+    value: `${formatTemperature(counted.value)} ${unitSymbolOf(form.unit)}`,
     after: ". That's an estimate.",
   };
+}
+
+// countsAs in countsAsFahrenheit's shape: in °C, a reading counts as
+// adjusted exactly when its shown value changes.
+function countsAsCelsius(
+  raw: number,
+  measured: number,
+  fixed: number,
+): { value: number; adjusted: boolean } {
+  const value = countsAs(raw, measured, fixed);
+  return { value, adjusted: value !== raw };
 }

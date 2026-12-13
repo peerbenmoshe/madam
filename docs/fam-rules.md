@@ -146,7 +146,10 @@ was rejected.
 > every accepted temperature, every minute of the day) whose expected value
 > is written in `internal/fam/copy_test.go` and in
 > `frontend/src/lib/adjust.test.mjs`. A change on one side only fails that
-> side's test.
+> side's test. Since Slice 9 the copy also follows §3.5 for a reading typed
+> in °F (`countsAsFahrenheit`), held by a second checksum over 31,109,760
+> readings (four fixed times, every °F input from 68.00 to 122.00, every
+> minute), written in the same two files.
 
 ### 3.4 When a reading counts as adjusted
 
