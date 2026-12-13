@@ -143,7 +143,7 @@ function rangeReply(url, dayInRange) {
 }
 // After onboarding: nothing logged yet, in an unknown cycle.
 const UNKNOWN = { kind: "unknown" };
-const emptyDay = (date) => ({ date, fixed_time: "07:00", entry: null, cycle: { day: UNKNOWN, is_start: false, start_number: 1, suggest_if_bleeding: false } });
+const emptyDay = (date) => ({ date, fixed_time: "07:00", unit: "celsius", entry: null, cycle: { day: UNKNOWN, is_start: false, start_number: 1, suggest_if_bleeding: false } });
 
 ws.addEventListener("message", (m) => {
   const msg = JSON.parse(m.data);
@@ -153,7 +153,7 @@ ws.addEventListener("message", (m) => {
   const isOnboarding = url.pathname === "/api/onboarding";
   if (isOnboarding) sent.push({ method: request.method, headers: request.headers, body: request.postData });
   const reply = isOnboarding ? onboardingReply
-    : url.pathname === "/api/days" ? rangeReply(url, (date) => ({ date, fixed_time: "07:00", cycle: UNKNOWN, is_start: false, entry: null }))
+    : url.pathname === "/api/days" ? rangeReply(url, (date) => ({ date, fixed_time: "07:00", unit: "celsius", cycle: UNKNOWN, is_start: false, entry: null }))
     : url.pathname.startsWith("/api/days/") ? { status: 200, body: emptyDay(url.pathname.split("/")[3]) }
     : meReply;
   if (reply === "offline") return void S("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" });

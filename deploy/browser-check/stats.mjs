@@ -139,7 +139,7 @@ function cyclesAnswer() {
 }
 function rangeDay(date) {
   const cycle = cycleOf(date);
-  const base = { date, fixed_time: "07:00", cycle, is_start: world.starts.includes(date) };
+  const base = { date, fixed_time: "07:00", unit: "celsius", cycle, is_start: world.starts.includes(date) };
   if (world.first === null || date < world.first || date > TODAY) return { ...base, entry: null };
   const day = cycle.kind === "in_cycle" ? cycle.day : 0;
   const value = (day >= 16 ? 3668 : 3634) + ((between("2026-01-01", date) * 37) % 11 + 11) % 11 * 2;
@@ -151,7 +151,7 @@ function dayOf(date) {
   const r = rangeDay(date);
   const entry = r.entry === null ? null : { temperature: { hundredths: r.entry.reading.raw, unit: "celsius" }, measured_at: "07:00", bleeding: r.entry.bleeding, secretion_category: null, sensation: null,
     secretion_amount: null, secretion_description: null, cervix_firmness: null, cervix_position: null, disturbances: [], symptoms: [], intercourse: null, notes: null };
-  return { date, fixed_time: "07:00", entry, cycle: { day: r.cycle, is_start: r.is_start, start_number: (r.cycle.number ?? 0) + 1, suggest_if_bleeding: false } };
+  return { date, fixed_time: "07:00", unit: "celsius", entry, cycle: { day: r.cycle, is_start: r.is_start, start_number: (r.cycle.number ?? 0) + 1, suggest_if_bleeding: false } };
 }
 
 const reads = []; // in order: "cycles", or "from..to" for GET /api/days

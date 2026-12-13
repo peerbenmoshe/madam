@@ -61,6 +61,21 @@ export function isPossibleCelsius(hundredths: number): boolean {
   return hundredths >= LOWEST_CELSIUS && hundredths <= HIGHEST_CELSIUS;
 }
 
+// The same range typed in °F, 68.00 to 122.00 °F, which is exactly 20.00
+// to 50.00 °C (docs/fam-rules.md §3.5). The server refuses outside it too.
+export const LOWEST_FAHRENHEIT = 6800;
+export const HIGHEST_FAHRENHEIT = 12200;
+
+// The unit a temperature is typed and shown in: the account's.
+export type Unit = "celsius" | "fahrenheit";
+
+// isPossibleTemperature is isPossibleCelsius for either unit.
+export function isPossibleTemperature(hundredths: number, unit: Unit): boolean {
+  return unit === "celsius"
+    ? isPossibleCelsius(hundredths)
+    : hundredths >= LOWEST_FAHRENHEIT && hundredths <= HIGHEST_FAHRENHEIT;
+}
+
 // formatTemperature(3662) is "36.62". Always two decimals
 // (docs/design-brief.md §7): 3660 is "36.60", 3600 is "36.00". The unit is
 // added by the caller.

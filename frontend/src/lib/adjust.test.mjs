@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { countsAs } = await import("./adjust.ts");
+const { countsAs, countsAsFahrenheit } = await import("./adjust.ts");
 
 // 07:00, the fixed time of every vector in docs/fam-rules.md §12.1.
 const SEVEN = 7 * 60;
@@ -99,4 +99,73 @@ test("countsAs agrees with the server's arithmetic over every input", () => {
   }
   assert.equal(readings, 17_285_760);
   assert.equal(hash, ADJUST_CHECKSUM);
+});
+
+// ---- typed in °F (Slice 9) ----
+
+// fam-rules §12.2's F3, both halves: three minutes late at 95.00 °F the
+// °F value would round to 94.99, but Celsius decides, and it is on time.
+test("countsAsFahrenheit: F3, decided in Celsius", () => {
+  assert.deepEqual(countsAsFahrenheit(9500, at(7, 3), SEVEN), {
+    value: 9499,
+    adjusted: false,
+  });
+});
+
+// AC-1 typed in °F: 36.62 °C is 97.92 °F, stored as 36622 thousandths;
+// 45 minutes late it counts as 36.547 °C, which is 97.78 °F.
+test("countsAsFahrenheit: late subtracts, early adds", () => {
+  assert.deepEqual(countsAsFahrenheit(9792, at(7, 45), SEVEN), {
+    value: 9778,
+    adjusted: true,
+  });
+  assert.deepEqual(countsAsFahrenheit(9752, at(6, 30), SEVEN), {
+    value: 9761,
+    adjusted: true,
+  });
+  // On time: what she typed, shown back exactly (F1, F2).
+  assert.deepEqual(countsAsFahrenheit(9791, SEVEN, SEVEN), {
+    value: 9791,
+    adjusted: false,
+  });
+  assert.deepEqual(countsAsFahrenheit(9860, SEVEN, SEVEN), {
+    value: 9860,
+    adjusted: false,
+  });
+});
+
+test("countsAsFahrenheit throws for anything it doesn't accept", () => {
+  for (const [raw, measured, fixed] of [
+    [6799, SEVEN, SEVEN], // below 68.00 °F
+    [12201, SEVEN, SEVEN], // above 122.00 °F
+    [97.91, SEVEN, SEVEN], // degrees
+    [9791, 1440, SEVEN], // 24:00
+    [9791, SEVEN, -1],
+  ]) {
+    assert.throws(() => countsAsFahrenheit(raw, measured, fixed), RangeError);
+  }
+});
+
+// The same checksum as backend/internal/fam/copy_test.go computes with the
+// server's fam.FromFahrenheit, fam.Adjust and Adjusted.Fahrenheit: for four
+// fixed times, every °F input from 68.00 to 122.00 at every minute, the
+// value shown and whether it counts as adjusted, 31,109,760 readings.
+// Never update one number alone.
+test("countsAsFahrenheit agrees with the server's arithmetic over every input", () => {
+  const ADJUST_FAHRENHEIT_CHECKSUM = 381485103;
+  let hash = 0;
+  let readings = 0;
+  for (const fixed of [0, 390, 420, 1439]) {
+    for (let raw = 6800; raw <= 12200; raw++) {
+      for (let measured = 0; measured < 1440; measured++) {
+        const { value, adjusted } = countsAsFahrenheit(raw, measured, fixed);
+        // Below 2^53 at every step: at most 31 × 1,000,000,006 plus
+        // 2 × 12,400 plus 1.
+        hash = (hash * 31 + 2 * value + (adjusted ? 1 : 0)) % 1_000_000_007;
+        readings++;
+      }
+    }
+  }
+  assert.equal(readings, 31_109_760);
+  assert.equal(hash, ADJUST_FAHRENHEIT_CHECKSUM);
 });

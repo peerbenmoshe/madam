@@ -369,7 +369,8 @@ export type Axis = { lo: number; hi: number; step: number };
 // 35.80–37.50 (Pe'er, 7 December 2026: a fever stretched the axis and
 // squeezed the normal range, where the shift is read). In °F, 97.2–98.6
 // in steps of 0.2, and at most 96.4–99.6 (35.8 and 37.5 °C rounded
-// outward), are assumptions until Slice 9 lets anyone choose °F.
+// outward): written in Slice 6 unseen, and looked at in Slice 9 at 14
+// and 90 days with a fever (graph.mjs).
 const AXES = {
   celsius: { lo: 3620, hi: 3700, step: 10, margin: 4, most: [3580, 3750] },
   fahrenheit: { lo: 9720, hi: 9860, step: 20, margin: 7, most: [9640, 9960] },

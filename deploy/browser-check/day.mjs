@@ -135,6 +135,8 @@ async function pick(type, value) {
 }
 const boxText = (type) => js(`document.querySelector('input[type="${type}"]')?.closest("label").innerText ?? "(no ${type} box)"`);
 const temperatureInput = `document.querySelector('input[inputmode="decimal"]')`;
+// Everything the temperature box shows around its input: label and unit.
+const tempBoxText = () => js(`${temperatureInput}?.closest("label")?.innerText ?? ${temperatureInput}?.parentElement?.parentElement?.innerText ?? "(no box)"`);
 const bodyText = () => js(`document.body.innerText`);
 const path = () => js(`location.pathname`);
 const h1 = () => js(`document.querySelector("h1")?.textContent ?? ""`);
@@ -177,7 +179,10 @@ const QUIET = { day: { kind: "in_cycle", number: 4, day: 8 }, is_start: false, s
 const cycles = {};
 const cycleOf = (date) => cycles[date] ?? QUIET;
 const FIXED = "07:00";
-const dayOf = (date) => ({ date, fixed_time: FIXED, entry: entries[date] ?? NO_ENTRY, cycle: cycleOf(date) });
+// The account's unit, which every answer carries: °F in the section that
+// says so (Slice 9).
+let UNIT = "celsius";
+const dayOf = (date) => ({ date, fixed_time: FIXED, unit: UNIT, entry: entries[date] ?? NO_ENTRY, cycle: cycleOf(date) });
 
 // GET /api/days?from&to, the home screen's graph: every date in the
 // range, as dayInRange draws it.
@@ -186,7 +191,7 @@ function rangeReply(url, dayInRange) {
   const from = url.searchParams.get("from"), to = url.searchParams.get("to");
   const days = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(dayInRange(d));
-  return { status: 200, body: { from, to, unit: "celsius", first_entry: null, days } };
+  return { status: 200, body: { from, to, unit: UNIT, first_entry: null, days } };
 }
 // Here, the entries this script has saved, each a plain reading.
 const inRange = (date) => {
@@ -729,6 +734,40 @@ try {
   await goto(`/day/${yesterday}`);
   check("no connection while reading the day: said so", await has("Can't reach the server. Check your connection and try again."), await bodyText());
   getReply = null;
+
+  // ---- an account set to °F (Slice 9, AC-28) ----
+  // The day's answer says °F, and the reading in it is in °F.
+  UNIT = "fahrenheit";
+  meReply = { status: 200, body: { ...ONBOARDED, temperature_unit: "fahrenheit" } };
+  const day9 = await deviceDay(-9);
+  delete entries[day9];
+  await goto(`/day/${day9}`);
+  await waitFor(`Boolean(${temperatureInput})`, "the °F day");
+  check("°F: the box says °F, and its example is in °F", (await tempBoxText()).includes("°F") && (await js(`${temperatureInput}.placeholder`)) === "97.61",
+    `${await tempBoxText()} / ${await js(`${temperatureInput}.placeholder`)}`);
+  await pick("time", "07:45");
+  await type("Temperature", "97.92");
+  check("°F: AC-1 typed in °F, 97.92 at 07:45 counts as 97.78 °F", (await liveLine()) === "Measured 45 min late, so it counts as 97.78 °F. That's an estimate.", await liveLine());
+  await screen("p-day-fahrenheit");
+  await pick("time", "07:03");
+  await type("Temperature", "95.00");
+  check("°F: F3, three minutes late at 95.00 is too little, decided in Celsius", (await liveLine()) === "Measured 3 min late. Too little to change the value.", await liveLine());
+  let sentBefore = sentDays.length;
+  await type("Temperature", "36.62");
+  await click("Save entry");
+  check("°F: a Celsius number isn't a body temperature in °F", await has("That isn't a body temperature. Enter a value between 68.00 and 122.00 °F."), await bodyText());
+  check("…and nothing is sent", sentDays.length === sentBefore, `${sentDays.length - sentBefore} requests`);
+  await type("Temperature", "97,91");
+  await pick("time", "07:00");
+  await click("Save entry");
+  await waitFor(`document.querySelector('[role="status"]')?.textContent === "Entry saved"`, "the °F save");
+  check("°F: F1, 97,91 is sent as typed, in °F", same(lastPut()?.body?.entry?.temperature, { hundredths: 9791, unit: "fahrenheit" }), q(lastPut()?.body?.entry?.temperature));
+  await goto(`/day/${day9}`);
+  await waitFor(`Boolean(${temperatureInput})`, "the °F day again");
+  check("°F: read again, the box shows 97.91 °F", (await fieldValue("Temperature")) === "97.91" && (await tempBoxText()).includes("°F"), `${await fieldValue("Temperature")} ${await tempBoxText()}`);
+  UNIT = "celsius";
+  meReply = { status: 200, body: ONBOARDED };
+  delete entries[day9];
 
   // Not onboarded after all (another device, a reset): onboarding, at /.
   getReply = { status: 409, body: apiError("not_onboarded") };

@@ -166,6 +166,11 @@ const dmy = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 let TODAY, FIRST, STARTS;
 let savedToday = null; // the entry PUT for today
 let noEntries = false; // a new account: not a single entry yet
+// The account's unit (Slice 9): in °F every value is sent in °F, as the
+// server converts it, and FEVER, when set, is a date with 38.90 °C.
+let UNIT = "celsius";
+let FEVER = null;
+const inUnit = (c) => (UNIT === "celsius" ? c : Math.round((c * 9) / 5) + 3200);
 function cycleOf(date) {
   const known = STARTS.filter((s) => s <= date);
   return known.length === 0 ? { kind: "unknown" } : { kind: "in_cycle", number: known.length, day: between(known.at(-1), date) + 1 };
@@ -177,20 +182,21 @@ function valueOf(date) {
 }
 function rangeDay(date) {
   const cycle = cycleOf(date);
-  const base = { date, fixed_time: "07:00", cycle, is_start: STARTS.includes(date) };
+  const base = { date, fixed_time: "07:00", unit: UNIT, cycle, is_start: STARTS.includes(date) };
   if (date === TODAY) {
     if (savedToday === null) return { ...base, entry: null };
     const h = savedToday.temperature?.hundredths;
     return { ...base, entry: { reading: h ? { raw: h, value: h, measured_at: savedToday.measured_at, adjusted: false, timing: null, minutes_off: null } : null,
       disturbed: false, disturbances: [], bleeding: savedToday.bleeding, secretion_category: null, notes: null } };
   }
-  if (noEntries || date < FIRST || date > TODAY || between(FIRST, date) % 9 === 4) return { ...base, entry: null };
-  const value = valueOf(date);
+  if (noEntries || date < FIRST || date > TODAY || (between(FIRST, date) % 9 === 4 && date !== FEVER)) return { ...base, entry: null };
+  const celsius = date === FEVER ? 3890 : valueOf(date);
+  const value = inUnit(celsius);
   const late = date === addDays(TODAY, -1);
   const disturbed = date === addDays(TODAY, -5);
   const day = cycle.kind === "in_cycle" ? cycle.day : 0;
   return { ...base, entry: {
-    reading: date === addDays(TODAY, -3) ? null : { raw: late ? value + 7 : value, value, measured_at: late ? "07:45" : "07:00", adjusted: late, timing: late ? "late" : null, minutes_off: late ? 45 : null },
+    reading: date === addDays(TODAY, -3) ? null : { raw: late ? inUnit(celsius + 7) : value, value, measured_at: late ? "07:45" : "07:00", adjusted: late, timing: late ? "late" : null, minutes_off: late ? 45 : null },
     disturbed, disturbances: disturbed ? ["alcohol"] : [], bleeding: day >= 1 && day <= 4 ? "bleeding" : "none",
     secretion_category: day >= 12 && day <= 13 ? "milky" : day >= 9 && day <= 11 ? "sticky" : null, notes: late ? "Slept badly.\nWoke at 5." : null } };
 }
@@ -204,9 +210,9 @@ function dayOf(date) {
   const r = rangeDay(date);
   const entry = date === TODAY ? savedToday
     : r.entry === null ? null
-    : blankEntry({ temperature: r.entry.reading ? { hundredths: r.entry.reading.raw, unit: "celsius" } : null, measured_at: r.entry.reading?.measured_at ?? null, bleeding: r.entry.bleeding });
+    : blankEntry({ temperature: r.entry.reading ? { hundredths: r.entry.reading.raw, unit: UNIT } : null, measured_at: r.entry.reading?.measured_at ?? null, bleeding: r.entry.bleeding });
   const number = r.cycle.kind === "in_cycle" ? r.cycle.number : 0;
-  return { date, fixed_time: "07:00", entry, cycle: { day: r.cycle, is_start: r.is_start, start_number: number + 1, suggest_if_bleeding: false } };
+  return { date, fixed_time: "07:00", unit: UNIT, entry, cycle: { day: r.cycle, is_start: r.is_start, start_number: number + 1, suggest_if_bleeding: false } };
 }
 
 const ranges = []; // every GET /api/days?from&to: { from, to }
@@ -224,7 +230,7 @@ ws.addEventListener("message", (m) => {
     ranges.push({ from, to });
     const days = [];
     for (let d = from; d <= to; d = addDays(d, 1)) days.push(rangeDay(d));
-    reply = rangeReply ?? { status: 200, delay: rangeDelay, body: { from, to, unit: "celsius", first_entry: noEntries ? null : FIRST, days } };
+    reply = rangeReply ?? { status: 200, delay: rangeDelay, body: { from, to, unit: UNIT, first_entry: noEntries ? null : FIRST, days } };
   } else {
     const date = url.pathname.split("/")[3];
     dayRequests.push({ method: request.method, date });
@@ -611,6 +617,39 @@ try {
   await js(`document.dispatchEvent(new Event("visibilitychange"))`);
   check("not onboarded after all: onboarding", await waitFor(`document.querySelector("h1")?.textContent === "Set up your chart"`, "onboarding"), await h1());
   rangeReply = null;
+  meReply = { status: 200, body: ONBOARDED };
+
+  // ---- an account set to °F (Slice 9, AC-28) ----
+  // The °F axis was written in Slice 6 unseen (graph.ts, AXES): 97.2 to
+  // 98.6 in steps of 0.2, growing to at most 96.4 to 99.6.
+  UNIT = "fahrenheit";
+  meReply = { status: 200, body: { ...ONBOARDED, temperature_unit: "fahrenheit" } };
+  // Today's entry was saved above in °C: set aside while the account is
+  // in °F, as the server would have converted it.
+  const savedInCelsius = savedToday;
+  savedToday = null;
+  const ticks = () => js(`[...document.querySelectorAll(".recharts-cartesian-axis-tick-value")].map((t) => t.textContent)`);
+  await goto("/?days=14");
+  await loaded(14);
+  check("°F at 14 days: the axis is 97.2 to 98.6 in steps of 0.2", q(await ticks()) === q(["97.2", "97.4", "97.6", "97.8", "98.0", "98.2", "98.4", "98.6"]), q(await ticks()));
+  check("…and the unit beside it says °F", await has("°F"), await bodyText());
+  await screen("p-graph-fahrenheit-14");
+  await tapDay(addDays(TODAY, -1));
+  const lateF = rangeDay(addDays(TODAY, -1)).entry.reading;
+  check("°F: the popup gives the value in °F", (await js(`document.querySelector("[data-popup-value]")?.textContent`)) === `${fmt(lateF.value)}°F`, await js(`document.querySelector("[data-popup-value]")?.textContent`));
+  await screen("p-popup-fahrenheit");
+  await click("Close");
+  FEVER = addDays(TODAY, -2);
+  await goto("/?days=90");
+  await loaded(90);
+  const feverTicks = await ticks();
+  check("°F with a fever of 102.02: the axis stops at 99.6", feverTicks.at(-1) === "99.6" && Number(feverTicks[0]) >= 96.4, q(feverTicks));
+  check("…and the fever is a marker at the top edge", (await js(`document.querySelector('[data-marker="${FEVER}"]')?.getAttribute("data-off")`)) === "above",
+    await js(`document.querySelector('[data-marker="${FEVER}"]')?.outerHTML.slice(0, 200) ?? "(no marker)"`));
+  await screen("p-graph-fahrenheit-fever");
+  UNIT = "celsius";
+  FEVER = null;
+  savedToday = savedInCelsius;
   meReply = { status: 200, body: ONBOARDED };
 
   // ---- a narrow phone ----

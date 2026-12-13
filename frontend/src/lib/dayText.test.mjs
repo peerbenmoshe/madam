@@ -26,7 +26,11 @@ const {
   savedMessage,
   NOTES_TOO_LONG,
   TEMPERATURE_IMPOSSIBLE,
+  TEMPERATURE_IMPOSSIBLE_F,
   TEMPERATURE_NOT_A_NUMBER,
+  TEMPERATURE_NOT_A_NUMBER_F,
+  temperatureExample,
+  unitSymbolOf,
   TIME_NEEDED,
   TITLE_TODAY,
   dateProblem,
@@ -67,12 +71,14 @@ const QUIET = {
 const FULL_DAY = {
   date: "2026-11-14",
   fixed_time: "07:00",
+  unit: "celsius",
   entry: FULL_ENTRY,
   cycle: QUIET,
 };
 const EMPTY_DAY = {
   date: "2026-11-14",
   fixed_time: "06:30",
+  unit: "celsius",
   entry: null,
   cycle: QUIET,
 };
@@ -86,6 +92,7 @@ const STARTS = {
 
 test("a day with no entry is a blank form, measured at her usual time", () => {
   assert.deepEqual(dayFormFrom(EMPTY_DAY), {
+    unit: "celsius",
     temperature: "",
     measuredAt: "06:30",
     bleeding: "none",
@@ -702,19 +709,28 @@ test("dayFailure: what each answer of the server means for her", () => {
 // The live line: design-brief §6.3's five sentences, with fixed 07:00.
 test("liveLine: no temperature yet", () => {
   assert.deepEqual(
-    liveLine({ temperature: "", measuredAt: "07:00" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "", measuredAt: "07:00" },
+      "07:00",
+    ),
     {
       before: "Your usual time is 07:00.",
     },
   );
   assert.deepEqual(
-    liveLine({ temperature: "", measuredAt: "07:45" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "", measuredAt: "07:45" },
+      "07:00",
+    ),
     {
       before: "Measured 45 min late. The value will be adjusted to 07:00.",
     },
   );
   assert.deepEqual(
-    liveLine({ temperature: "", measuredAt: "06:30" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "", measuredAt: "06:30" },
+      "07:00",
+    ),
     {
       before: "Measured 30 min early. The value will be adjusted to 07:00.",
     },
@@ -722,7 +738,7 @@ test("liveLine: no temperature yet", () => {
   // Half-typed, or impossible: the same as no temperature.
   for (const temperature of ["36.", "abc", "12", "19.99"]) {
     assert.deepEqual(
-      liveLine({ temperature, measuredAt: "07:45" }, "07:00"),
+      liveLine({ unit: "celsius", temperature, measuredAt: "07:45" }, "07:00"),
       {
         before: "Measured 45 min late. The value will be adjusted to 07:00.",
       },
@@ -733,21 +749,30 @@ test("liveLine: no temperature yet", () => {
 
 test("liveLine: a temperature at the usual time, or close enough", () => {
   assert.deepEqual(
-    liveLine({ temperature: "36.70", measuredAt: "07:00" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "36.70", measuredAt: "07:00" },
+      "07:00",
+    ),
     {
       before: "Measured at your usual time, so no adjustment.",
     },
   );
   // A cleared time counts as the usual time.
   assert.deepEqual(
-    liveLine({ temperature: "36.70", measuredAt: "" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "36.70", measuredAt: "" },
+      "07:00",
+    ),
     {
       before: "Measured at your usual time, so no adjustment.",
     },
   );
   // AC-3 (T3): one minute late rounds away.
   assert.deepEqual(
-    liveLine({ temperature: "36.50", measuredAt: "07:01" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "36.50", measuredAt: "07:01" },
+      "07:00",
+    ),
     {
       before: "Measured 1 min late. Too little to change the value.",
     },
@@ -757,7 +782,10 @@ test("liveLine: a temperature at the usual time, or close enough", () => {
 test("liveLine: what the reading counts as, labelled an estimate", () => {
   // AC-1 (T1): 36.62 at 07:45 counts as 36.55.
   assert.deepEqual(
-    liveLine({ temperature: "36.62", measuredAt: "07:45" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "36.62", measuredAt: "07:45" },
+      "07:00",
+    ),
     {
       before: "Measured 45 min late, so it counts as ",
       value: "36.55 °C",
@@ -766,7 +794,10 @@ test("liveLine: what the reading counts as, labelled an estimate", () => {
   );
   // AC-2 (T2): early adds.
   assert.deepEqual(
-    liveLine({ temperature: "36,4", measuredAt: "06:30" }, "07:00"),
+    liveLine(
+      { unit: "celsius", temperature: "36,4", measuredAt: "06:30" },
+      "07:00",
+    ),
     {
       before: "Measured 30 min early, so it counts as ",
       value: "36.45 °C",
@@ -775,14 +806,123 @@ test("liveLine: what the reading counts as, labelled an estimate", () => {
   );
   // The design brief's own example: 36.37 at 07:45 counts as 36.30.
   assert.equal(
-    liveLine({ temperature: "36.37", measuredAt: "07:45" }, "07:00").value,
+    liveLine(
+      { unit: "celsius", temperature: "36.37", measuredAt: "07:45" },
+      "07:00",
+    ).value,
     "36.30 °C",
   );
   // Against her own usual time, not 07:00.
   assert.deepEqual(
-    liveLine({ temperature: "36.62", measuredAt: "06:30" }, "06:30"),
+    liveLine(
+      { unit: "celsius", temperature: "36.62", measuredAt: "06:30" },
+      "06:30",
+    ),
     {
       before: "Measured at your usual time, so no adjustment.",
     },
   );
+});
+
+// ---- in °F (Slice 9, AC-28) ----
+
+// The same day in an account set to °F: the server sends the reading in
+// °F, and the box takes one in °F.
+const F_DAY = {
+  ...FULL_DAY,
+  unit: "fahrenheit",
+  entry: {
+    ...FULL_ENTRY,
+    temperature: { hundredths: 9791, unit: "fahrenheit" },
+  },
+};
+
+test("in °F the form shows the reading as it was typed (F1)", () => {
+  const form = dayFormFrom(F_DAY);
+  assert.equal(form.unit, "fahrenheit");
+  assert.equal(form.temperature, "97.91");
+  assert.equal(
+    dayFormFrom({ ...EMPTY_DAY, unit: "fahrenheit" }).unit,
+    "fahrenheit",
+  );
+});
+
+test("a reading in another unit than the day's is a bug, and throws", () => {
+  assert.throws(() => dayFormFrom({ ...F_DAY, unit: "celsius" }));
+  assert.throws(() => dayFormFrom({ ...FULL_DAY, unit: "fahrenheit" }));
+});
+
+test("in °F a typed temperature is sent in °F, as typed", () => {
+  const form = { ...dayFormFrom(F_DAY), temperature: "98.6" };
+  const body = dayBody(form, [], F_DAY);
+  assert.deepEqual(body.entry.temperature, {
+    hundredths: 9860,
+    unit: "fahrenheit",
+  });
+});
+
+test("dayProblems in °F: 68.00 to 122.00, and the words say °F", () => {
+  const f = (temperature) =>
+    dayProblems({ ...dayFormFrom(F_DAY), temperature }).temperature;
+  assert.equal(f("68.00"), undefined);
+  assert.equal(f("122.00"), undefined);
+  assert.equal(f("67.99"), TEMPERATURE_IMPOSSIBLE_F);
+  assert.equal(f("122.01"), TEMPERATURE_IMPOSSIBLE_F);
+  // A Celsius number typed in a °F box is no body temperature in °F.
+  assert.equal(f("36.62"), TEMPERATURE_IMPOSSIBLE_F);
+  assert.equal(f("97,9."), TEMPERATURE_NOT_A_NUMBER_F);
+  assert.equal(
+    TEMPERATURE_IMPOSSIBLE_F,
+    "That isn't a body temperature. Enter a value between 68.00 and 122.00 °F.",
+  );
+  assert.equal(
+    TEMPERATURE_NOT_A_NUMBER_F,
+    "Enter the temperature as a number, like 97.61.",
+  );
+  // And in °C nothing changed.
+  assert.equal(
+    dayProblems({ ...dayFormFrom(FULL_DAY), temperature: "97.91" }).temperature,
+    TEMPERATURE_IMPOSSIBLE,
+  );
+  assert.equal(
+    dayProblems({ ...dayFormFrom(FULL_DAY), temperature: "x" }).temperature,
+    TEMPERATURE_NOT_A_NUMBER,
+  );
+});
+
+test("the unit's symbol and the box's example", () => {
+  assert.equal(unitSymbolOf("celsius"), "°C");
+  assert.equal(unitSymbolOf("fahrenheit"), "°F");
+  assert.equal(temperatureExample("celsius"), "36.45");
+  assert.equal(temperatureExample("fahrenheit"), "97.61");
+});
+
+test("liveLine in °F: the value in °F, decided in Celsius (F3)", () => {
+  const line = (temperature, measuredAt) =>
+    liveLine({ unit: "fahrenheit", temperature, measuredAt }, "07:00");
+  // AC-1 typed in °F: 97.92 °F at 07:45 counts as 97.78 °F.
+  assert.deepEqual(line("97.92", "07:45"), {
+    before: "Measured 45 min late, so it counts as ",
+    value: "97.78 °F",
+    after: ". That's an estimate.",
+  });
+  // F3: on paper 94.99 °F, but Celsius says on time.
+  assert.deepEqual(line("95.00", "07:03"), {
+    before: "Measured 3 min late. Too little to change the value.",
+  });
+  assert.deepEqual(line("97.92", "07:00"), {
+    before: "Measured at your usual time, so no adjustment.",
+  });
+  // A Celsius number in a °F box counts as no temperature.
+  assert.deepEqual(line("36.62", "07:45"), {
+    before: "Measured 45 min late. The value will be adjusted to 07:00.",
+  });
+});
+
+test("the unusual question names the temperature in her unit", () => {
+  const ask = questionFor("unusual_temperature", {
+    ...dayFormFrom(F_DAY),
+    temperature: "94.1",
+  });
+  assert.equal(ask.question, "94.10 °F is unusual. Is it correct?");
 });

@@ -3879,6 +3879,23 @@ test computing one checksum over every °F input, as for °C.
 in Slice 6 as an assumption, unseen. It is looked at in the browser now,
 at 14 and 90 days, with a fever.
 
+*As built (PR 10):* `countsAsFahrenheit` converts what she typed to
+thousandths as §3.5 does, adjusts with the same numerator, and shows the
+result in °F straight from it, so nothing is rounded twice. Whether the
+reading counts as adjusted is decided in Celsius (§3.4): 95.00 °F three
+minutes late would show as 94.99 °F, yet counts as on time, F3. The
+second checksum, **381485103**, folds the shown value and that flag for
+31,109,760 readings. Bending the conversion's rounding (`+ 9` to `+ 10`,
+or to nothing), the display's (`+ 25` to `+ 24`), or deciding by the °F
+value fails it; `+ 8` in place of `+ 9` fails nothing, and rightly: the
+two agree for every one of the 5,401 inputs, counted. The form carries the
+day's unit, so the problems, the body, the question and the live line
+need no new parameter. In the browser the axis read as planned: 97.2 to
+98.6 at 14 days, and with a 38.90 °C fever (102.02 °F) at 90 days, 97.2
+to 99.6 with the marker at the top edge. The staged graph first drew the
+14-day axis down to 96.4: today's entry, saved earlier in the script in
+°C, was passed on as °F. That was the staging, not the page.
+
 **How it is checked in a browser:**
 - `settings.mjs`, staged: every state of §6.5 (one period, several, a
   change starting tomorrow), the form's refusals, the sentence, undo, the

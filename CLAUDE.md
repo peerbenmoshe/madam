@@ -426,9 +426,11 @@ hand-edit generated code.
   save can meet two in a row; "No" keeps the answers given, and only a
   change to the form forgets them.
 - **The adjustment arithmetic exists twice:** `fam.Adjust` and the page's
-  `lib/adjust.ts`, for the live line only. Both tests expect one checksum,
-  863312314 (`fam-rules.md` §3.3). Change one side, and that side's test
-  fails, pointing at the other.
+  `lib/adjust.ts`, for the live line only. Both tests expect the same two
+  checksums, 863312314 in °C and 381485103 in °F (`fam-rules.md` §3.3,
+  §3.5). Change one side, and that side's test fails, pointing at the
+  other. In °F, whether a reading counts as adjusted is still decided in
+  Celsius, so the shown value can't be the test.
 - **Screenshots are gitignored, and the kept ones are `git add -f`.** Never
   add `r-*.png`: the real pass's screenshots show the test account's
   address, and the repository is public.
