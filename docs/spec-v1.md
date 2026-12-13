@@ -37,6 +37,10 @@ _Amended in the Slice 7 plan (12 December 2026), approved by Pe'er:_
 - _§9.1 says what Cycle view shows beyond an ordinary cycle: **a cycle over 90 days in parts**, and **the days before a known first start** as the earliest page. §9.3 says where the popup goes when it leaves the cycle shown._
 - _§12 gains **AC-18 to AC-23**: Cycle view had no criteria._
 
+_Amended in the Slice 8 plan (13 December 2026), approved by Pe'er:_
+- _§10 takes `design-brief.md` §6.4's words: the title is **"Cycle 4, day 8"** (no "#"), and the note is the longer sentence. It says what the list and the bar chart do with **many cycles, a very long one, and the days before a known first start**, and gives the screen its address._
+- _§12 gains **AC-24 to AC-26**: the screen had no criteria of its own beyond AC-8 and AC-12._
+
 ## 1. Purpose
 
 A mobile-friendly web app that replaces a paper FAM/BBT chart. v1 covers recording daily data, charting temperatures, and showing cycle-length statistics. It gives **no fertility verdicts** (interpretation level B).
@@ -226,18 +230,18 @@ Note that the last two are different holes: a disturbed day is stepped over, a m
 
 ## 10. Cycles and stats screen
 
-- The screen is opened on request only; it isn't on the home screen.
-- **Current cycle:** "Cycle #N, day X," or "Cycle ? (start unknown)."
+- The screen is opened on request only; it isn't on the home screen. "Cycles" in the home screen's app bar opens it, at `/cycles`, and "‹ Graph" returns to the graph as it was.
+- **Current cycle:** "Cycle N, day X" with "Started Sunday 01/11/2026." under it, or "Cycle ? (start unknown)", or "No cycle yet" with no cycle at all. Today is the device's date, as everywhere (section 4).
 - **Stats (all time, completed cycles with a known start only):**
-  - latest cycle length;
+  - average cycle length;
   - shortest cycle;
   - longest cycle;
-  - average cycle length.
+  - latest cycle length.
 - **Cycle length** runs from day 1 up to the day before the next day 1. The current cycle is excluded from stats.
-- The stats share one note, "based on N completed cycles," shown once under them, since all four count the same cycles. With no completed cycles, it shows "Not enough data yet."
+- The stats share one note, shown once under them, since all four count the same cycles: "In days, based on 3 completed cycles. The current cycle counts once it ends." With no completed cycles there are no numbers, only "Not enough data yet. Stats appear once a cycle has ended."
 - The average is shown to 1 decimal.
-- **Bar chart:** X = cycle start date, Y = length in days. The ongoing cycle appears as a faded bar labeled "ongoing." The unknown-start cycle is not shown.
-- **Cycle list:** newest first, with cycle number, start date, end date, and length. The unknown-start cycle shows as "start unknown, length unknown." Tapping a row opens that cycle in Cycle view.
+- **Bar chart:** X = cycle start date, Y = length in days. The ongoing cycle appears as a faded bar labeled "ongoing." The unknown-start cycle is not shown. **Every cycle with a known start has a bar**, however many: the labels thin as the bars narrow, and the list below holds every number. **A cycle longer than 49 days** is cut with a break mark and its length written above it, so one long cycle doesn't flatten the rest.
+- **Cycle list:** newest first, with cycle number, start date, end date, and length. The ongoing cycle shows its days so far. The unknown-start cycle shows as "Start unknown, to dd/mm/yyyy" and "Length unknown". **Days before a known first start are not a row:** they are no cycle and have no length; Cycle view still shows them ("Before cycle 1", section 9.1). Tapping a row opens that cycle in Cycle view, and the phone's Back returns to this screen.
 
 ## 11. Settings
 
@@ -272,6 +276,9 @@ These are a starting set; more get written per feature during the build. The pre
 - **AC-21 Long cycle.** Given a cycle of more than 90 days, then every one of its days can be reached in Cycle view, and the page never asks for more than 90 days at once.
 - **AC-22 Stepping out of the cycle.** Given Cycle view with the day popup open on day 1 of cycle 4, when the user steps to the day before, then the view shows cycle 3 and the popup its last day. Closing the popup leaves the view on cycle 3.
 - **AC-23 Renumbering.** Given Cycle view, when the user marks a cycle start through "Show day" and comes back, then the cycles' titles, dates and cycle days are recomputed.
+- **AC-24 Statistics.** Given completed cycles of 28, 30 and 27 days and a current one, then the Cycles screen shows Average 28.3, Shortest 27, Longest 30 and Latest 27, and once under them "In days, based on 3 completed cycles. The current cycle counts once it ends." Given no completed cycle, it shows no numbers and "Not enough data yet. Stats appear once a cycle has ended." (`docs/fam-rules.md` §12.6).
+- **AC-25 Bar chart.** Then there is one bar per cycle with a known start, oldest on the left, and the current cycle last as a faded, dashed bar labelled "ongoing". A cycle longer than 49 days is cut with a break mark and its length is written above it. Whatever the number of cycles, no two labels overlap and nothing is wider than the phone.
+- **AC-26 From the list to Cycle view.** When the user taps a row, then Cycle view shows that cycle; the phone's Back returns to the Cycles screen, and "‹ Graph" from there to the graph as she left it.
 
 ## 13. Non-goals for v1
 
