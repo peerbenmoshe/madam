@@ -4,6 +4,7 @@ import { AppBar, NavLink } from "../components/AppBar.tsx";
 import { Button, DangerButton, LinkButton } from "../components/Button.tsx";
 import { Chart } from "../components/Chart.tsx";
 import { Chips, OptionButtons } from "../components/Choices.tsx";
+import { CycleBars } from "../components/CycleBars.tsx";
 import { DateBox } from "../components/DateBox.tsx";
 import { Disclosure } from "../components/Disclosure.tsx";
 import { GraphLegend } from "../components/GraphLegend.tsx";
@@ -22,6 +23,7 @@ import {
   formatDate,
   formatDateLong,
 } from "../lib/date.ts";
+import type { Bar } from "../lib/cycleList.ts";
 import { cycleStartMessage } from "../lib/dayText.ts";
 import type { Day } from "../lib/dayText.ts";
 import { MAX_DAYS, MIN_CYCLE_COLUMNS } from "../lib/graph.ts";
@@ -584,6 +586,19 @@ export default function DesignPage() {
           />
         </div>
       </Section>
+
+      <Section title="Cycle lengths">
+        <p className="text-muted text-sm">
+          The Cycles screen's bar chart, with made-up histories: a few cycles,
+          many, and long ones.
+        </p>
+        {BAR_SAMPLES.map(({ name, bars }) => (
+          <div key={name} className="grid gap-2" data-sample={name}>
+            <h3 className="text-sm font-bold">{name}</h3>
+            <CycleBars bars={bars} />
+          </div>
+        ))}
+      </Section>
     </main>
   );
 }
@@ -725,3 +740,34 @@ function cycleWindow(length: number): DaysRange {
     ),
   };
 }
+
+// ---- the bar chart's made-up cycles ----
+
+// Bars for these completed lengths, then an ongoing cycle of `now` days
+// up to the graph's today, as cycleList.ts gives them.
+function barsOf(lengths: number[], now: number): Bar[] {
+  let start = addDays(GRAPH_TODAY, -(now - 1));
+  const bars: Bar[] = [{ start, days: now, ongoing: true }];
+  for (const days of [...lengths].reverse()) {
+    start = addDays(start, -days);
+    bars.unshift({ start, days, ongoing: false });
+  }
+  return bars;
+}
+const USUAL = [28, 29, 28, 27, 30, 28, 26, 29, 31, 28, 27, 33, 28];
+const usual = (n: number) =>
+  Array.from({ length: n }, (_, i) => USUAL[i % USUAL.length]);
+
+// The extremes the rules allow (docs/build-log.md, Slice 7): many cycles,
+// one far longer than the axis, and a current cycle that is.
+const BAR_SAMPLES = [
+  { name: "4 cycles", bars: barsOf([28, 26, 31], 8) },
+  { name: "7 cycles", bars: barsOf(usual(6), 8) },
+  { name: "14 cycles, a year", bars: barsOf(usual(13), 8) },
+  { name: "27 cycles, two years", bars: barsOf(usual(26), 20) },
+  { name: "66 cycles, five years", bars: barsOf(usual(65), 20) },
+  { name: "One of 150 days", bars: barsOf([28, 29, 150, 27], 8) },
+  { name: "One of 42 days", bars: barsOf([28, 42, 27], 30) },
+  { name: "The current one on day 120", bars: barsOf([28, 29, 27], 120) },
+  { name: "Only the current one", bars: barsOf([], 8) },
+];
