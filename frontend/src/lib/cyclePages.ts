@@ -15,6 +15,16 @@ import { MAX_DAYS, type GraphWindow } from "./graph.ts";
 // (backend/internal/api/cycles.go). An open end is null: the server doesn't
 // know her today.
 
+// The statistics over completed cycles (docs/fam-rules.md §8). The average
+// is in whole tenths of a day, rounded once by the server: 283 is 28.3.
+export type Stats = {
+  count: number;
+  average_tenths: number;
+  shortest: number;
+  longest: number;
+  latest: number;
+};
+
 export type CycleList = {
   // The days before the first known start: the unknown-start cycle, or no
   // cycle at all.
@@ -30,6 +40,8 @@ export type CycleList = {
     end: string | null;
     length: number | null;
   }[];
+  // null with no completed cycle. Only the Cycles screen reads it.
+  stats: Stats | null;
 };
 
 // ---- the pages ----
