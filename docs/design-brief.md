@@ -34,6 +34,12 @@ _Amended in the Slice 7 plan (12 December 2026): §6.1 says what Cycle view
 shows, its titles, its 14-column minimum and how the toggle behaves; §6.2
 where the popup's ‹ stops there._
 
+_Amended in the Slice 8 plan (13 December 2026): §6.4 says what the Cycles
+screen does where the mock stops: a bar chart for any number of cycles and
+for one far over 35 days, the titles without a cycle, its address and the
+way back. The mock's chart works for its four cycles only: from the fifth,
+its dates overlap (measured at 360 and 390px)._
+
 This file is the **source of truth for how Madam looks and how its screens
 behave to the touch**. `spec-v1.md` says what the app does, and
 `fam-rules.md` says how each rule computes. Where this file and the mock
@@ -575,6 +581,56 @@ to two lines inside its frame, and nothing is wider than the phone
   The ongoing cycle shows "N days so far". The unknown one shows "Start
   unknown, to 07/08/2026" and "Length unknown". Tapping a row opens that
   cycle in Cycle view.
+
+**In Slice 8** (planned 13 December 2026, approved by Pe'er;
+`tech-stack.md` §3 and §8):
+- **Where it is:** `/cycles`. "Cycles" joins "Log out" in the home screen's
+  app bar (Settings, in Slice 9, takes "Log out" away). The screen has the
+  app bar without links, then "‹ Graph" in `berry`, as the day screen has
+  "‹ Back". It goes back to the graph exactly as she left it.
+- **The title, by case:**
+
+  | Her cycles | Title | Under it |
+  |---|---|---|
+  | A known start | Cycle 4, day 8 | Started Sunday 01/11/2026. |
+  | The unknown-start cycle | Cycle ? (start unknown) | nothing |
+  | No cycle at all | No cycle yet | nothing |
+
+  The day is counted from the device's date, as on the graph.
+- **No completed cycle:** no row of numbers, only "Not enough data yet.
+  Stats appear once a cycle has ended." (the mock's words). With one: "In
+  days, based on 1 completed cycle. …", and the four numbers are the same.
+- **The bar chart is our own SVG,** 190px tall, the mock's geometry, and
+  nothing on it is tapped. It is one image for a screen reader, "Cycle
+  lengths, oldest first", because the list under it says every number.
+  - **Every cycle with a known start has a bar,** however many. Bars are 58%
+    of their band and at most 46px wide.
+  - **The ongoing bar is last, and its band is at least 52px wide,** so the
+    word "ongoing" (45px) never covers the bar before it. The other bands
+    share the rest.
+  - **The values above the bars show while a band is at least 17px**
+    (a two-digit value is 15px): about 15 cycles at 360px. Narrower, only
+    the list has them. "ongoing" always shows.
+  - **The start dates (dd/mm/yyyy, 65px) thin**: from the latest back, a
+    date shows when it is at least 6px clear of the one after it. The
+    latest one keeps inside the phone's edge.
+  - **The axis:** gridlines every 7 days from 0 to at least 35, rising by
+    sevens to fit the longest bar, **to at most 49**. A longer bar, ongoing
+    or not, reaches the top and is cut by a break mark, two slanted ink
+    lines on a white gap, with its real length written above it. 49 is our
+    choice, not a medical limit: it keeps a 28-day bar at more than half
+    the height. As with the fever marker (§6.1), one long cycle must not
+    flatten the others.
+- **The list's rows** are buttons, at least 56px tall. A row of the current
+  cycle opens `/?view=cycle` (the current cycle, its latest days); any other
+  row `/?view=cycle&cycle=<its start>`, and the unknown-start cycle's
+  `cycle=<her first entry>`. The phone's Back then returns to this screen.
+  **Days before a known first start are not a row** (`spec-v1.md` §10).
+- **"Every cycle" goes** when there is nothing to list: no bar chart without
+  a known start, no list without a row.
+- **A start after the device's today** (saved, then she flew west) is left
+  out, as in Cycle view: the cycle before it is the current one on this
+  device.
 
 ### 6.5 Settings
 

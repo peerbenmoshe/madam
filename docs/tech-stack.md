@@ -56,6 +56,8 @@ _Amended after Slice 6 (12 December 2026):_ _§3 gains "As built in Slice 6": th
 
 _Amended in the Slice 7 plan (12 December 2026):_ _§3 decides `GET /api/cycles`; §8 decides Cycle view: one page per cycle with long cycles in parts, an address that names a date, the 14-column minimum, and the order of the PRs._
 
+_Amended in the Slice 8 plan (13 December 2026):_ _§3 adds the statistics to `GET /api/cycles`; §8 decides the Cycles screen: its address, the bar chart drawn as our own SVG, how it is checked, and the order of the PRs._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -958,6 +960,32 @@ answer in `cyclesFor`, without a database. The three queries run inside one
 reads (6.0–12.9 ms), the built image and the local database.
 
 ---
+
+### Decided in the Slice 8 plan (13 December 2026): the statistics
+
+The statistics join `GET /api/cycles` as one more field, `stats`, as the
+Slice 7 plan foresaw. They are `fam.Cycles.Stats` (`fam-rules.md` §8, A1–A9).
+
+```json
+"stats": {"count": 3, "average_tenths": 283, "shortest": 27, "longest": 30, "latest": 27}
+```
+
+| The average as | For | Against |
+|---|---|---|
+| **Whole tenths, `average_tenths`** | Rounded once, half-up, in `fam`; named like a temperature's `hundredths` | The page places the decimal point |
+| A number, `28.3` | Reads as it shows | A float the page might round again, its own way |
+| Nothing: the page averages the lengths | No new field | The arithmetic twice, as the adjustment is (§3 of `fam-rules.md`), without that one's reason |
+
+- **`stats` is `null` with no completed cycle,** never zeros: a shortest
+  cycle of 0 days would be a false number. The page shows "Not enough data
+  yet" for `null`.
+- **`count` is N** in "based on N completed cycles". Lengths are whole days.
+- **The same three queries,** so no migration and no production round. The
+  page that is live ignores a field it doesn't know, so this deploys alone.
+- **AC-8 at the endpoint** is A9: an earlier start changes all of `stats`.
+- **AC-16:** the existing test already has B's starts between A's; with A
+  holding a completed cycle, B's rows leaking would change A's `stats`, and
+  the answer is compared byte for byte.
 
 ## 4. Auth: Supabase Auth
 
@@ -3557,6 +3585,69 @@ once and the other real passes answer with a known start.
 - **The bundle** is 730 kB (214 kB gzipped), 5 kB more than after Slice 6.
 
 ---
+
+### Decided in the Slice 8 plan (13 December 2026): the Cycles screen
+
+The screen is `design-brief.md` §6.4; the data is §3's `GET /api/cycles`,
+statistics included. One request, read when the screen opens and when the
+tab comes back into view.
+
+**Its address is `/cycles`.** `App.tsx` adds it to the signed-in paths, as
+`/day/…` is, and the server already answers every path that isn't a file
+with the app. "Cycles" pushes it with the same `fromGraph` state as "Show
+day", so "‹ Graph" is `leave(HOME)`: back to the graph's exact address.
+Rejected: a parameter on `/` (`?screen=cycles`), which would make the
+graph's address mean two screens.
+
+**A row pushes Cycle view's address** (`graphPath`), so the phone's Back
+returns to the list and she can open one cycle after another. Rejected:
+replacing `/cycles`, which would make Back skip the list. The cost: the
+Dates window she had is not in that address, so choosing Dates there gives
+the default 14 days. Nothing on the page scrolls on a move today (`router.ts`);
+whether a row far down the list leaves Cycle view scrolled is checked in a
+browser, not assumed.
+
+**The bar chart is our own SVG, not Recharts.**
+
+| Option | For | Against |
+|---|---|---|
+| **Our own SVG, its geometry a plain function** | Bars, a widened last band, break marks and thinned dates are a few lines of arithmetic, tested in Node like `lib/graph.ts`; the mock draws it so | A second drawing beside `Chart.tsx`; the width is measured with a `ResizeObserver`, as `Chart.tsx` does |
+| Recharts' `BarChart` | Lays out its own axis | The last band, the cut bars and the label rule would each work against it; the graph was measured on 3.10.1, and this would be new ground |
+
+The geometry is `lib/bars.ts` (`barChart(bars, width)`, with tests): every
+rule of `design-brief.md` §6.4 is a number there, and the component only
+draws what it returns. Measured with the mock in headless Chrome, before
+deciding: a two-digit value is 15.2px wide at 12px/700, "150" 22.8px,
+"ongoing" 45.2px, and "01/11/2026" 64.6px at 11px/500. The mock's own rule
+overlapped every date from five cycles, at 360 and 390px, and one 150-day
+cycle ran its 22 axis labels together.
+
+**What the page does, and what the server does.** The server words nothing
+and knows no today (§3). The page's library, `lib/cycleList.ts`, turns the
+answer and the device's date into the title, the rows and the bars; the
+words are `lib/cyclesText.ts`, with tests, like every screen's.
+
+**How it is checked in a browser:**
+- `chart.mjs` gains the bar chart on `/design`: made-up histories of 4, 7,
+  14, 27 and 66 cycles, a 150-day one and a current one on day 120, at 390
+  and 360px; no two labels overlapping, nothing past the phone's edge,
+  every colour a token.
+- `stats.mjs`, staged: every title, the numbers and the note (AC-24), the
+  bars (AC-25), "Not enough data yet" (AC-12), a row opening Cycle view and
+  Back returning (AC-26), AC-8 with a staged answer before and after.
+- `stats-real.mjs`, nothing staged: the test account answers "I don't
+  know", and the page meets the real `GET /api/cycles` through AC-12 to its
+  end, then AC-8 through the day screen. Like `cycle-real.mjs` it needs an
+  account with no rows, so `make browser-check` deletes them a third time.
+
+**The order of PRs,** one concern each, each deployable:
+1. these documents;
+2. `stats` in `GET /api/cycles`, with A8 and A9 first;
+3. the page's library: the title, the rows, the words;
+4. the bar chart on `/design` (Pe'er looks before it merges);
+5. the screen, its link and its rows, with `stats.mjs`;
+6. the real pass;
+7. the record.
 
 ## 9. Environments and deployment timing
 

@@ -30,6 +30,10 @@ _Amended in the Slice 7 plan (12 December 2026): §5.4 defines the days
 before the first cycle start, which Cycle view shows as one page; §12.3
 gains vectors C18a–C18h._
 
+_Amended in the Slice 8 plan (13 December 2026): §8 takes the note's exact
+words from `design-brief.md` §6.4; §12.6 gains A8 (half-up at an exact
+half) and A9 (AC-8's statistics)._
+
 ---
 
 ## 1. Provenance and honesty
@@ -420,15 +424,22 @@ cycle and the unknown-start cycle are always excluded.
 
 | Stat | Definition |
 |---|---|
-| Latest | Length of the most recently completed cycle. |
+| Average | Mean of completed lengths, displayed to **1 decimal**, half-up. |
 | Shortest | Minimum completed length. |
 | Longest | Maximum completed length. |
-| Average | Mean of completed lengths, displayed to **1 decimal**, half-up. |
+| Latest | Length of the most recently completed cycle. |
 
-- The stats display **"based on N cycles"** once, under all four: they count the
-  same completed cycles, so N is always the same (amended in the design step,
-  8 November 2026; `spec-v1.md` §10).
-- With no completed cycles: **"Not enough data yet"**.
+- The stats display **"based on N completed cycles"** once, under all four:
+  they count the same completed cycles, so N is always the same (amended in
+  the design step, 8 November 2026; `spec-v1.md` §10). The whole sentence is
+  "In days, based on 3 completed cycles. The current cycle counts once it
+  ends.", with "1 completed cycle" for one (Slice 8 plan).
+- With no completed cycles: **"Not enough data yet"**, and no numbers. The
+  whole sentence is "Not enough data yet. Stats appear once a cycle has
+  ended."
+- **The average is computed once, on the server,** as whole tenths of a day
+  rounded half-up (28.25 is 283, shown "28.3"), so the page only places the
+  decimal point (`tech-stack.md` §3).
 - The bar chart shows completed cycles plus the ongoing one as a faded bar
   labelled "ongoing". The unknown-start cycle is not shown at all.
 
@@ -757,6 +768,14 @@ Completed lengths 28, 30, 27; one ongoing cycle; plus an unknown-start cycle.
 | A5 | Ongoing cycle | excluded from all four |
 | A6 | Unknown-start cycle | excluded from all four |
 | A7 | No completed cycles | "Not enough data yet" |
+
+Added in the Slice 8 plan (13 December 2026).
+
+| # | Case | Expected |
+|---|---|---|
+| A8 | Completed lengths 28, 28, 29, 28 (mean 28.25) | average **28.3**: half-up, not 28.2 |
+| A9a | Starts 1 Mar, 1 Apr, 1 May (ongoing) | based on 2; average 30.5, shortest 30, longest 31, latest 30 |
+| A9b | The same, then 20 Apr marked as a start (AC-8) | based on 3; average **20.3**, shortest 11, longest 31, latest 11 |
 
 ### 12.7 Isolation
 

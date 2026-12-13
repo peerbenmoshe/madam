@@ -90,6 +90,9 @@ PRs, without a migration, and gets acceptance criteria (below)._
 _Amended in Slice 7 (12 December 2026): Slice 7 is done. Slice 8 gains what
 it built to reuse (below)._
 
+_Amended in the Slice 8 plan (13 December 2026): Slice 8 is planned as seven
+PRs, without a migration, and gets acceptance criteria (below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -1033,7 +1036,8 @@ The stats screen: current cycle, the four statistics with "based on N cycles"
 shown once under them, the bar chart with the ongoing cycle faded, and the
 cycle list (`design-brief.md` §6.4).
 
-*Acceptance criteria:* AC-12 in full.
+*Acceptance criteria:* AC-12 in full, AC-24 to AC-26, and AC-16 for what
+`GET /api/cycles` gains.
 
 *From the Slice 5 plan:* **AC-8's last half.** Marking an earlier start must
 change the statistics shown, and Slice 5 could check that only in `fam`
@@ -1054,6 +1058,28 @@ stats endpoint and screen.
 - **`cycle-real.mjs`** starts from an account with no rows, and
   `make browser-check` deletes them just before it. A real pass for the
   statistics needs the same.
+
+*Planned (13 December 2026), approved by Pe'er.* What the lines above
+didn't say:
+- **The screen gets criteria of its own,** AC-24 to AC-26 (`spec-v1.md`
+  §12), and AC-8's statistics have numbers, A9 (`fam-rules.md` §12.6).
+- **`stats` is one field of `GET /api/cycles`,** the average in whole
+  tenths, `null` with no completed cycle.
+- **The words are the design's:** "Cycle 4, day 8" and the longer note.
+- **The mock's bar chart breaks from the fifth cycle,** so the plan decides
+  it for any number of cycles and for one far over 35 days: every bar, the
+  labels thinned, the axis at most 49 days with a long bar cut. Our own
+  SVG, not Recharts.
+- **Days before a known first start are not in the list.**
+- **The screen is `/cycles`,** and a row pushes Cycle view, so Back returns
+  to the list.
+- **A real pass of its own,** `stats-real.mjs`, after a third delete.
+- **Claude merges this slice's PRs,** and stops for Pe'er before the bar
+  chart's.
+
+The decisions are in `tech-stack.md` (§3: the field; §8: the screen, with
+the order of the seven PRs), `fam-rules.md` (§8, §12.6), `design-brief.md`
+(§6.4) and `spec-v1.md` (§10, §12). No new dependency.
 
 ### Slice 9 — Settings and account
 
