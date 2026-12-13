@@ -391,8 +391,6 @@ hand-edit generated code.
 - **The Cycles screen's bar chart is our own SVG** (`lib/bars.ts`), not
   Recharts: the axis stops at 49 days and a longer bar is cut, with its
   real length written above it (`design-brief.md` §6.4).
-- **The toast takes taps** for its 2.2 s, over whatever screen is open. A
-  browser check that taps right after a save must wait for it to go.
 - **A phone's date picker ignores `min` and `max`.** A computer's greys the
   dates out. `DateBox` enforces its own limits; the server must too.
 - **Auth email comes from the dashboard, not the code:** Gmail SMTP and the

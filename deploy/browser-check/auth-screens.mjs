@@ -388,6 +388,10 @@ try {
   await sleep(300); // past its 0.2 s rise, so the measurements are of it at rest
   const toastBox = await js(`(() => { const r = document.querySelector('[role="status"]').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(innerHeight - r.bottom), innerWidth]; })()`);
   check("…centred, 96px above the bottom of the screen", Math.abs(toastBox[0] - toastBox[2] / 2) <= 1 && toastBox[1] === 96, toastBox.join(", "));
+  // A tap lands on whatever is under it (design-brief.md §5): the point at
+  // its centre belongs to the page below, not to the toast.
+  const underToast = await js(`(() => { const r = document.querySelector('[role="status"]').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el ? (el.closest('[role="status"]') ? "the toast" : el.tagName.toLowerCase()) : "nothing"; })()`);
+  check("…and a tap on it goes to what is under it", underToast !== "the toast" && underToast !== "nothing", underToast);
   {
     const { data } = await S("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(OUT, "p-toast.png"), Buffer.from(data, "base64"));
