@@ -338,3 +338,12 @@ $(GOLANGCI_LINT):
 	curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b $(CURDIR)/bin/tmp $(GOLANGCI_LINT_VERSION)
 	mv $(CURDIR)/bin/tmp/golangci-lint $@
 	rmdir $(CURDIR)/bin/tmp
+
+# Spike (Slice 9, branch spike/admin-api, never merged): the admin API with
+# madam-dev's secret key. The key goes from .env to the script's
+# environment and is never printed.
+.PHONY: spike-admin-api
+spike-admin-api:
+	$(require_supabase_url)
+	@test -n "$$MADAM_DEV_SECRET_KEY" || { echo "$@: add MADAM_DEV_SECRET_KEY to .env" >&2; exit 1; }
+	@SUPABASE_SECRET_KEY="$$MADAM_DEV_SECRET_KEY" sh deploy/spike/admin-api.sh
