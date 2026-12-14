@@ -66,7 +66,7 @@ func TestRangeRefuses(t *testing.T) {
 		{"91 days", "?from=2026-08-16&to=" + dayToday, 422, codeRangeTooLong, fieldTo},
 		{"reversed, not too long (R8)", "?from=2026-11-08&to=2026-04-01", 422, codeRangeReversed, fieldTo},
 	}
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := getRange(t, router, tc.query, "")
@@ -84,7 +84,7 @@ func TestRangeRefuses(t *testing.T) {
 }
 
 func TestRangeNeedsAToken(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	rec := getRange(t, router, "?from=2026-11-01&to="+dayToday, "")
 	if got := decodeAPIError(t, rec, http.StatusUnauthorized); got.Code != codeUnauthorized {
 		t.Errorf("code = %q, want %q", got.Code, codeUnauthorized)
@@ -92,7 +92,7 @@ func TestRangeNeedsAToken(t *testing.T) {
 }
 
 func TestRangeHidesDatabaseErrors(t *testing.T) {
-	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	rec := getRange(t, router, "?from=2026-11-01&to="+dayToday, "")
 	if got := decodeAPIError(t, rec, http.StatusInternalServerError); got.Code != codeInternal {
 		t.Errorf("code = %q, want %q", got.Code, codeInternal)

@@ -83,7 +83,7 @@ func TestMeasurementTimeRefuses(t *testing.T) {
 		{"an undo of no date", "DELETE", "/api/measurement-times/latest", ``, 422, codeInvalidDate, fieldFrom},
 		{"an undo of no such date", "DELETE", "/api/measurement-times/2026-02-30", ``, 422, codeInvalidDate, fieldFrom},
 	}
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			wantRefusal(t, sendTimes(t, router, tc.method, tc.path, "", tc.body), tc.status, tc.code, tc.field)

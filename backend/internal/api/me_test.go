@@ -140,7 +140,7 @@ func TestIsolationThroughTheAPI(t *testing.T) {
 	store := testStore(t)
 	key, pub := newKey(t, testKid)
 	tv := newTestVerifier(t, pub)
-	router := NewRouter(store, store, tv.JWTVerifier, noHook, noIdentities, testConfig, fakeFrontend)
+	router := NewRouter(store, store, tv.JWTVerifier, noHook, liveIdentities, testConfig, fakeFrontend)
 
 	a, b := newUser(t), newUser(t)
 	tokenA, tokenB := tokenFor(t, key, a), tokenFor(t, key, b)
@@ -274,7 +274,7 @@ func (failingStore) InUserTx(context.Context, pgtype.UUID, func(*db.Queries) err
 }
 
 func TestMeHidesDatabaseErrors(t *testing.T) {
-	router := NewRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend)
+	router := NewRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/me", nil))
 
@@ -290,7 +290,7 @@ func TestMeHidesDatabaseErrors(t *testing.T) {
 // A handler mounted without RequireUser must fail, never guess a user.
 func TestMeWithoutRequireUser(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handleMe(failingStore{})(rec, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	handleMe(failingStore{}, liveIdentities)(rec, httptest.NewRequest(http.MethodGet, "/api/me", nil))
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)
 	}

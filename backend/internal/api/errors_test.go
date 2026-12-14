@@ -60,7 +60,7 @@ func TestAPIErrorsShareOneShape(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			router := NewRouter(fakeDB{}, tc.users, tc.auth, noHook, noIdentities, testConfig, fakeFrontend)
+			router := NewRouter(fakeDB{}, tc.users, tc.auth, noHook, liveIdentities, testConfig, fakeFrontend)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
 
@@ -81,7 +81,7 @@ func TestAPIErrorsShareOneShape(t *testing.T) {
 // A handler mounted without RequireUser answers in the same shape.
 func TestHandlerErrorWithoutRequireUser(t *testing.T) {
 	rec := httptest.NewRecorder()
-	handleMe(failingStore{})(rec, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	handleMe(failingStore{}, liveIdentities)(rec, httptest.NewRequest(http.MethodGet, "/api/me", nil))
 	if got := decodeAPIError(t, rec, http.StatusInternalServerError); got.Code != codeInternal {
 		t.Errorf("code = %q, want %q", got.Code, codeInternal)
 	}

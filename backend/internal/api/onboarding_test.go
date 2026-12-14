@@ -106,7 +106,7 @@ func TestOnboardingRefuses(t *testing.T) {
 		// A good date doesn't excuse a bad time.
 		{"a good date, a bad time", `{"cycle_start_unknown":false,"cycle_start_date":"2026-11-01","measurement_time":"25:00"}`, 422, codeInvalidTime, "measurement_time"},
 	}
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := postOnboarding(t, router, "/api/onboarding", "", tc.body, nil)
@@ -130,7 +130,7 @@ func TestOnboardingRefuses(t *testing.T) {
 
 // A body must say it is JSON, and must be small.
 func TestOnboardingRefusesTheWrongKindOfBody(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	good := `{"cycle_start_unknown":true,"measurement_time":"07:00"}`
 
 	for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/json-patch+json", "not a media type;;"} {
@@ -166,7 +166,7 @@ func TestOnboardingRefusesTheWrongKindOfBody(t *testing.T) {
 }
 
 func TestOnboardingNeedsAToken(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	rec := postOnboarding(t, router, "/api/onboarding", "", `{"cycle_start_unknown":true,"measurement_time":"07:00"}`, nil)
 	if got := decodeAPIError(t, rec, http.StatusUnauthorized); got.Code != codeUnauthorized {
 		t.Errorf("code = %q, want %q", got.Code, codeUnauthorized)
@@ -174,7 +174,7 @@ func TestOnboardingNeedsAToken(t *testing.T) {
 }
 
 func TestOnboardingHidesDatabaseErrors(t *testing.T) {
-	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	rec := postOnboarding(t, router, "/api/onboarding", "", `{"cycle_start_unknown":true,"measurement_time":"07:00"}`, nil)
 	if got := decodeAPIError(t, rec, http.StatusInternalServerError); got.Code != codeInternal {
 		t.Errorf("code = %q, want %q", got.Code, codeInternal)
@@ -189,7 +189,7 @@ func TestOnboardingWithoutRequireUser(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/api/onboarding", strings.NewReader(`{"cycle_start_unknown":true,"measurement_time":"07:00"}`))
 	r.Header.Set("Content-Type", "application/json")
-	handleOnboarding(untouchedStore{t}, fixedClock)(rec, r)
+	handleOnboarding(untouchedStore{t}, liveIdentities, fixedClock)(rec, r)
 	if got := decodeAPIError(t, rec, http.StatusInternalServerError); got.Code != codeInternal {
 		t.Errorf("code = %q, want %q", got.Code, codeInternal)
 	}
@@ -245,7 +245,7 @@ func newOnboardingSetup(t *testing.T) onboardingSetup {
 // newSetupWith is newOnboardingSetup on a store of the caller's.
 func newSetupWith(t *testing.T, store *db.Store) onboardingSetup {
 	t.Helper()
-	return newSetupWithIdentities(t, store, noIdentities)
+	return newSetupWithIdentities(t, store, liveIdentities)
 }
 
 // newSetupWithIdentities is newSetupWith with a Supabase side of the

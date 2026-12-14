@@ -65,12 +65,12 @@ func newRouter(db Pinger, users UserStore, auth Authenticator, signUpHook http.H
 		r.Group(func(r chi.Router) {
 			r.Use(RequireUser(auth))
 
-			r.Get("/me", handleMe(users))
+			r.Get("/me", handleMe(users, identities))
 			// Her unit (Settings, Slice 9). The only setting on her row.
 			r.Patch("/me", handlePatchMe(users))
 			// Delete the account: her rows, then her login (Slice 9).
 			r.Delete("/me", handleDeleteMe(users, identities))
-			r.Post("/onboarding", handleOnboarding(users, now))
+			r.Post("/onboarding", handleOnboarding(users, identities, now))
 
 			// A day is addressed by its date, YYYY-MM-DD. The user is
 			// never in the path: it comes from the token.

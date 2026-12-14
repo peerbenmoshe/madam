@@ -351,6 +351,10 @@ hand-edit generated code.
 - **A token the server can't check is a 503, not a 401.** That happens only
   when Supabase's keys were never fetched (`ErrAuthUnavailable`). If
   everything answers 503 right after a start, look at the `jwks:` log lines.
+- **The request that creates a user's row asks Supabase first** (`ensureUser`
+  in `internal/api/me.go`): a token outlives a deleted login by up to an
+  hour, and must not create the account again. Supabase gone means 503 for
+  a *new* account only; existing rows are never checked.
 - **Never read `user_metadata` in Go.** The verifier leaves it out of its
   claims on purpose: its own user can edit it.
 - **`docker run --network host` doesn't reach WSL under Docker Desktop.** It

@@ -58,7 +58,7 @@ var errAlreadyOnboarded = errors.New("already onboarded")
 //
 // now is the clock, passed in so that tests choose the instant: which dates
 // are in the future depends on it.
-func handleOnboarding(store UserStore, now func() time.Time) http.HandlerFunc {
+func handleOnboarding(store UserStore, identities Identities, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
 		defer cancel()
@@ -85,8 +85,8 @@ func handleOnboarding(store UserStore, now func() time.Time) http.HandlerFunc {
 		err := store.InUserTx(ctx, id, func(q *db.Queries) error {
 			// Her row may not exist yet: GET /api/me usually creates it,
 			// but nothing obliges a client to call that first.
-			if err := q.EnsureUser(ctx, id); err != nil {
-				return fmt.Errorf("ensure the user's row: %w", err)
+			if err := ensureUser(ctx, q, id, identities, r); err != nil {
+				return err
 			}
 			// The gate. It changes the row only while onboarded_at is NULL.
 			changed, err := q.CompleteOnboarding(ctx, db.CompleteOnboardingParams{
@@ -120,6 +120,9 @@ func handleOnboarding(store UserStore, now func() time.Time) http.HandlerFunc {
 			}
 			return nil
 		})
+		if writeIdentityFailure(ctx, w, err) {
+			return
+		}
 		if errors.Is(err, errAlreadyOnboarded) {
 			writeError(ctx, w, http.StatusConflict,
 				apiError{Code: codeAlreadyOnboarded, Message: "onboarding is already done; nothing was changed"})
