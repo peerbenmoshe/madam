@@ -4062,6 +4062,43 @@ refused (409 `not_latest`) and the latest undone through the screen, and
 AC-28 on the day screen, the graph's column and the popup, in °F and
 back in °C.
 
+*As built (PR 13, second half):* `delete-real.sh`, `delete-real.mjs` and
+`rows-of-user.sql`, last in `make browser-check`. One change from the
+plan above, and its reason:
+- **The shell gives the throwaway its rows, not the page,** and counts
+  them before the deletion as well as after. A count taken only after
+  would also be zero if the server were writing somewhere else (a
+  `docker-run` with `DB=dev`), or if the query matched nothing. So
+  `rows-of-user.sql` must first find `cycle_starts 1 entries 1
+  measurement_time_periods 2 users 1`, and the same query then finds
+  zeros. The rows are made through our API with the throwaway's token (an
+  onboarding with a start on 1 November 2026, an entry on the 10th, a
+  change with last day the 5th): fixed past dates, because WSL's clock
+  and Windows' time zone can disagree about "yesterday". The page still
+  logs in, reads the rows back and deletes through Settings.
+- **The key is sent on curl's stdin** (`curl -K -`, a `header = "apikey:
+  …"` line from dash's built-in `printf`), so it is in no program's
+  arguments. The throwaway's token is sent the same way, and its password
+  through a file in a `chmod 700` temporary folder, removed at once.
+- **The throwaway has names of its own,** `MADAM_DELETE_EMAIL` and
+  `MADAM_DELETE_PASSWORD`. Reusing `MADAM_CHECK_*` would let a direct
+  `run.sh "" delete-real.mjs` delete the test account's login, so the
+  page script also refuses an address that isn't `@example.com` or is the
+  test account's (tried with both: it stops before opening the page).
+- **The row count reads the catalog:** every base table in `public` with
+  a `user_id` column, counted with `query_to_xml`, plus `users` by its
+  `id`. A table added later is counted without a change, and the "after"
+  check requires at least four lines, so an empty catalog can't pass.
+
+Checked: the first run passed all 15 checks (4 in the shell before, 8 in
+the page, 3 in the shell after; the admin API's `GET` answered 404). Then
+once with a `throw` put in before the deletion: the "after" count failed
+with `cycle_starts 1 entries 1 measurement_time_periods 2 users 1`, the
+admin `GET` with 200, and the `trap` deleted the login (200) and the
+rows. madam-dev's user list then held no `delete-check-` address. Pointed
+at the test account, which has rows, `rows-of-user.sql` counted them; at a
+made-up id, zeros.
+
 **How it is checked in a browser:**
 - `settings.mjs`, staged: every state of §6.5 (one period, several, a
   change starting tomorrow), the form's refusals, the sentence, undo, the

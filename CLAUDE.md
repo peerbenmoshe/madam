@@ -85,7 +85,7 @@ make db-down        # stop it (data kept); db-reset also deletes the data
 make image          # build the production image locally (docker-run also runs it)
 make deploy         # fallback: deploy the latest main from the laptop (CI deploys every merge)
 sh deploy/smoke-test.sh <url>   # routing, caching and headers of a running server (CI runs it on the image)
-make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day, graph, cycle, stats, settings); needs `make docker-run` running
+make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day, graph, cycle, stats, settings) and a real deletion of a throwaway account; needs `make docker-run` running
 sh deploy/browser-check/run.sh "" onboarding.mjs  # one script only, without the real pass
 gh workflow run keepalive.yml --ref main   # run the Supabase keepalive by hand (it runs 4× a day by itself)
 gh run list --workflow keepalive.yml       # its runs; add --event schedule for the scheduled ones only
@@ -348,6 +348,8 @@ hand-edit generated code.
   `apikey` header alone (measured; `Authorization: Bearer` alone is a 401).
   Never log it, serve it or put it in an error. Run anything that needs it
   through `make`, which loads `.env`: the key never reaches the command line.
+  `delete-real.sh` (last in `make browser-check`) uses it to make and
+  delete a throwaway `@example.com` user, never the test account.
 - **A token the server can't check is a 503, not a 401.** That happens only
   when Supabase's keys were never fetched (`ErrAuthUnavailable`). If
   everything answers 503 right after a start, look at the `jwks:` log lines.
