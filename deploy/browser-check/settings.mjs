@@ -187,6 +187,16 @@ async function pick(type, value) {
     i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await sleep(150);
 }
+// The question's answers as she sees them: which is pink (the accent
+// fill) and which is red (the danger colour), measured against elements
+// drawn with those two classes.
+const answerLooks = () => js(`(() => {
+  const probe = (cls, prop) => { const d = document.createElement("div"); d.className = cls; document.body.append(d);
+    const v = getComputedStyle(d)[prop]; d.remove(); return v; };
+  const pink = probe("bg-accent", "backgroundColor"), red = probe("text-danger", "color");
+  return [...document.querySelectorAll('[role="group"] button')].map((b) => { const s = getComputedStyle(b);
+    return b.textContent.trim() + (s.backgroundColor === pink ? " pink" : "") + (s.color === red ? " red" : ""); }).join(", ");
+})()`);
 const toast = () => js(`document.querySelector('[role="status"]')?.textContent ?? null`);
 const focused = () => js(`document.activeElement?.textContent ?? ""`);
 const wide = () => js(`document.documentElement.scrollWidth`);
@@ -337,6 +347,7 @@ try {
   await click("Delete account");
   check("Delete account asks in place", await has("Delete your account? Your entries, cycles and settings are erased, and so is your login. This can't be undone."), await bodyText());
   check("…with Keep my account focused, and Delete everything", (await focused()) === "Keep my account" && (await hasButton("Delete everything")), await focused());
+  check("…keeping is the pink answer, deleting the red one (Slice 9)", (await answerLooks()) === "Keep my account pink, Delete everything red", await answerLooks());
   check("…in the note's place", !(await has("Deleting your account erases")));
   await screen("p-settings-delete");
   await click("Keep my account");

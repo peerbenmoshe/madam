@@ -283,6 +283,16 @@ const deletes = () => sentDays.filter((r) => r.method === "DELETE");
 const focused = () => js(`(() => { const e = document.activeElement; const r = e.getBoundingClientRect();
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return e.textContent.trim() + (top === e || e.contains(top) ? "" : " (covered)"); })()`);
+// The question's answers as she sees them: which is pink (the accent
+// fill) and which is red (the danger colour), measured against elements
+// drawn with those two classes.
+const answerLooks = () => js(`(() => {
+  const probe = (cls, prop) => { const d = document.createElement("div"); d.className = cls; document.body.append(d);
+    const v = getComputedStyle(d)[prop]; d.remove(); return v; };
+  const pink = probe("bg-accent", "backgroundColor"), red = probe("text-danger", "color");
+  return [...document.querySelectorAll('[role="group"] button')].map((b) => { const s = getComputedStyle(b);
+    return b.textContent.trim() + (s.backgroundColor === pink ? " pink" : "") + (s.color === red ? " red" : ""); }).join(", ");
+})()`);
 const buttonsOff = (...texts) => js(`${q(texts)}.every((t) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === t)?.disabled === true)`);
 // ---- the cycle-start switch and the line under the title (Slice 5) ----
 // The lines between the title and the form.
@@ -518,6 +528,7 @@ try {
   check("Delete asks first, in Save's place, with the date as dd/mm/yyyy", (await has(`Delete the entry for ${ddmmyyyy(twoDaysAgo)}? This can't be undone.`)) && !(await hasButton("Save entry")) && (await hasButton("Keep it")), await bodyText());
   check("…and asking deletes nothing", deletes().length === deletesBefore, `${deletes().length - deletesBefore} DELETEs`);
   check("…the focus on \"Keep it\", in sight", (await focused()) === "Keep it", await focused());
+  check("…keeping is the pink answer, deleting the red one (Slice 9)", (await answerLooks()) === "Keep it pink, Delete entry red", await answerLooks());
   await screen("p-day-delete");
   await answer("Keep it");
   check("\"Keep it\": Save is back, nothing is deleted, and the focus is on Delete again", (await hasButton("Save entry")) && deletes().length === deletesBefore && (await focused()) === "Delete entry", await focused());

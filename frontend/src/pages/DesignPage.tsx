@@ -162,6 +162,7 @@ export default function DesignPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("short");
   const [asking, setAsking] = useState(false);
+  const [askingDelete, setAskingDelete] = useState(false);
   const [answer, setAnswer] = useState("Nothing saved yet.");
   const [secretion, setSecretion] = useState<Secretion | null>("milky");
   const [temperature, setTemperature] = useState("36.45");
@@ -536,6 +537,23 @@ export default function DesignPage() {
           />
         ) : (
           <Button onClick={() => setAsking(true)}>Save entry</Button>
+        )}
+      </Section>
+
+      <Section title="A delete question: keeping is the pink answer">
+        {askingDelete ? (
+          <Question
+            question="Delete the entry for 08/11/2026? This can't be undone."
+            no="Keep it"
+            yes="Delete entry"
+            destructive
+            onNo={() => setAskingDelete(false)}
+            onYes={() => setAskingDelete(false)}
+          />
+        ) : (
+          <DangerButton onClick={() => setAskingDelete(true)}>
+            Delete entry
+          </DangerButton>
         )}
       </Section>
 

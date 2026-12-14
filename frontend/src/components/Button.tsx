@@ -5,12 +5,14 @@ import type { ButtonHTMLAttributes, Ref } from "react";
 //   primary    one per screen: a HotPink fill with an ink outline. HotPink
 //              is too light to be a border or text, so ink carries both.
 //   secondary  "Close", "Log out", the "no" side of a question.
+//   danger     a secondary button in the danger colour: the "yes" of a
+//              delete question, where keeping is the pink answer.
 //
 // size "large" (54px) is the primary button standing alone; "regular"
 // (48px) is every secondary button, and a primary button beside one.
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "danger";
   size?: "large" | "regular";
   // React 19 passes a ref as a prop; it reaches the <button> with the rest.
   ref?: Ref<HTMLButtonElement>;
@@ -21,6 +23,8 @@ const VARIANT = {
     "bg-accent text-ink w-full font-extrabold shadow-[inset_0_0_0_1.5px_var(--color-ink)] active:translate-y-px",
   secondary:
     "border-ink bg-surface text-ink border-[1.5px] px-[18px] font-bold",
+  danger:
+    "border-ink bg-surface text-danger border-[1.5px] px-[18px] font-bold",
 };
 
 const SIZE = {

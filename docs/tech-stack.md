@@ -4015,7 +4015,11 @@ on the day screen.
   §4's `signOut({ scope: "local" })`; if it throws, the screen says "Try
   again", and the same request answers 204 again.
 
-`settings.mjs` gains 12 checks: the question, "Keep my account", the
+Pe'er's look changed one thing: in both delete questions keeping is now
+the pink answer and deleting the red one (`design-brief.md` §5). He
+also deleted an account through the screen on madam-dev, and it worked.
+
+`settings.mjs` gains 13 checks: the question, its colours, "Keep my account", the
 offline, 500 and 502 failures, then "Try again" to the log-in screen with
 the toast and no session left. A real deletion through the screen is PR
 13's `delete-real.mjs`.

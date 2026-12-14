@@ -568,6 +568,7 @@ export function DayPage({ date, onDone, onNotOnboarded }: Props) {
         {confirmingDelete ? (
           <Question
             {...deleteQuestion(date, day?.cycle)}
+            destructive
             onYes={() => void remove()}
             onNo={keepIt}
           />

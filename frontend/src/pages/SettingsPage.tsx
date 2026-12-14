@@ -269,6 +269,7 @@ export function SettingsPage({
                 question={DELETE_ACCOUNT_QUESTION}
                 yes={DELETE_EVERYTHING}
                 no={KEEP_ACCOUNT}
+                destructive
                 onYes={() => {
                   setDeleting("no");
                   void deleteIt();
