@@ -22,6 +22,7 @@ across the screen, and a second tab stranded on "Choose a new password".
 | `graph-real.mjs` | The graph for real: the test account's fourteen days are cleared and saved through the API, and the graph draws the real server's answer (AC-3, AC-10, AC-13, AC-15). The popup shows the server's numbers, and a start saved through its "Show day" renumbers the graph on the way back, popup still open. It prints how long a 90-day `GET /api/days` takes. It onboards the account if needed, so it also runs alone |
 | `cycle-real.mjs` | Cycle view for real: the test account answers "I don't know", its entries and starts are saved through the API and the day screen, and the page walks through what the real `GET /api/cycles` answers (AC-18 to AC-23, AC-8's renumbering). It prints how long that takes. It needs an account with no rows, so it runs only with `make browser-check`, which deletes them once more before it |
 | `stats-real.mjs` | The Cycles screen for real: the test account answers "I don't know", its entries are saved through the API and its starts through the day screen, and the screen meets the real `GET /api/cycles` from the unknown-start cycle alone until a cycle completes (AC-12 to its end), then an earlier start renumbers the list and changes the statistics (AC-8). At each step the screen's numbers are the server's. Then a row and Back (AC-26). Needs an account with no rows, like `cycle-real.mjs`, so it runs only when named (Slice 8) |
+| `settings-real.mjs` | Settings for real: the test account onboards at 07:00 and two readings are saved through the API; then, on the Settings screen, a change to 06:30 with last day 31 March (AC-9: 15 March adjusted against 07:00, 2 April against 06:30, by the server and on the day screen), AC-27's refusals on the form and from the server, a last day of 1 April, the earlier change's undo refused and the latest undone; then °F, 97.91 typed on the day screen and shown back on the day screen, the graph and the popup, and 36.62 °C back in °C (AC-28). Needs an account with no rows, so it runs only when named (Slice 9) |
 
 All of them also fail on any Content-Security-Policy violation.
 
@@ -76,8 +77,8 @@ day screen is open.
 
 `cycle.mjs` and `graph.mjs` are staged too, over made-up histories.
 
-`onboarding-real.mjs`, `day-real.mjs`, `graph-real.mjs`, `cycle-real.mjs`
-and `stats-real.mjs` are the opposite: nothing staged. Each logs in as a real
+`onboarding-real.mjs`, `day-real.mjs`, `graph-real.mjs`, `cycle-real.mjs`,
+`stats-real.mjs` and `settings-real.mjs` are the opposite: nothing staged. Each logs in as a real
 account, and the page's token, our API and the database all meet. They also
 send that real token straight at the endpoints: a second onboarding must be
 a 409, a date three days ahead a 422.
@@ -97,7 +98,8 @@ Onboarding happens once per account. So before each run `make browser-check`
 deletes that user's rows from the **local** database, as the owner; the
 cascade removes everything of hers. It does so a second time before
 `cycle-real.mjs` and a third before `stats-real.mjs`, whose cycles depend on
-every row she has. The identity stays in madam-dev. This is
+every row she has, and a fourth before `settings-real.mjs`, which needs
+onboarding's time alone (the app can't remove a time change). The identity stays in madam-dev. This is
 why the real pass needs `make docker-run` with the default `DB=local`: with
 `DB=dev` her rows would be in madam-dev, where nothing resets them, and the
 second run would stop with "already onboarded".

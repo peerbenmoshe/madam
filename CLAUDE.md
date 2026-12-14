@@ -85,7 +85,7 @@ make db-down        # stop it (data kept); db-reset also deletes the data
 make image          # build the production image locally (docker-run also runs it)
 make deploy         # fallback: deploy the latest main from the laptop (CI deploys every merge)
 sh deploy/smoke-test.sh <url>   # routing, caching and headers of a running server (CI runs it on the image)
-make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day, graph, cycle, stats); needs `make docker-run` running
+make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day, graph, cycle, stats, settings); needs `make docker-run` running
 sh deploy/browser-check/run.sh "" onboarding.mjs  # one script only, without the real pass
 gh workflow run keepalive.yml --ref main   # run the Supabase keepalive by hand (it runs 4× a day by itself)
 gh run list --workflow keepalive.yml       # its runs; add --event schedule for the scheduled ones only
@@ -396,10 +396,11 @@ hand-edit generated code.
 - **An open cycle has no end in `GET /api/cycles`.** The server doesn't know
   her today, so `end` and `length` are null and the page fills in the
   device's date.
-- **`cycle-real.mjs` and `stats-real.mjs` need an account with no rows,**
-  because where her cycles begin depends on every row she has. Only `make
-  browser-check` runs them, each after deleting the test account's local
-  rows again (three deletes in all).
+- **`cycle-real.mjs`, `stats-real.mjs` and `settings-real.mjs` need an
+  account with no rows:** where her cycles begin depends on every row she
+  has, and the app can't remove a time change. Only `make browser-check`
+  runs them, each after deleting the test account's local rows again
+  (four deletes in all).
 - **The Cycles screen's bar chart is our own SVG** (`lib/bars.ts`), not
   Recharts: the axis stops at 49 days and a longer bar is cut, with its
   real length written above it (`design-brief.md` §6.4).

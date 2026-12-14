@@ -283,7 +283,9 @@ psql-app:
 #
 # They are deleted a second time before cycle-real.mjs and a third before
 # stats-real.mjs: where her cycles begin depends on every row she has, so
-# each of those passes starts from none. Each runs even when an earlier
+# each of those passes starts from none. A fourth delete comes before
+# settings-real.mjs: the app can't remove a time change, and AC-9 needs
+# onboarding's time alone to start from. Each runs even when an earlier
 # script failed, and any failure is the target's.
 define delete_check_account
 if [ -n "$$MADAM_CHECK_USER_ID" ]; then \
@@ -297,6 +299,7 @@ browser-check:
 	@status=0; sh deploy/browser-check/run.sh || status=1; \
 	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" cycle-real.mjs || status=1; \
 	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" stats-real.mjs || status=1; \
+	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" settings-real.mjs || status=1; \
 	exit $$status
 
 # Regenerates backend/internal/db from the migrations and the .sql queries.

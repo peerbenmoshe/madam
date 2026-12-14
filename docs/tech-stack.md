@@ -4031,6 +4031,37 @@ offline, 500 and 502 failures, then "Try again" to the log-in screen with
 the toast and no session left. A real deletion through the screen is PR
 13's `delete-real.mjs`.
 
+*As built (PR 13, first half):* PR 13 became two PRs, one concern each:
+`settings-real.mjs` with the fourth delete first, then `delete-real.mjs`
+with its throwaway account. The second touches the secret key and a
+second identity, and reads more easily alone.
+- **AC-9's dates are the spec's own,** 15 March to 2 April 2026, not
+  dates counted back from today: they are in the past every year from
+  2026 on, and the sentences then read as the criterion does.
+- **The adjusted value comes from the range answer,** `GET
+  /api/days?from=D&to=D`, the one the graph reads. `GET /api/days/{date}`
+  gives the entry as she typed it, with no `reading`. The day screen's
+  live line must say the same value as the range, which ties the page's
+  copy of the arithmetic to the server's on real rows.
+- **"A date in the future" sent to the server is today + 2,** not
+  tomorrow: the server refuses only a date that hasn't begun anywhere on
+  Earth (`fam-rules.md` §9.1), and tomorrow has begun in UTC+14 for most
+  of the day. The form's own refusal is checked with its date box.
+- **06:45 from 2 April is checked by its usual time,** not by minutes
+  off: whether 15 minutes changes the value depends on rounding, and a
+  reading that isn't adjusted carries no `minutes_off`.
+- Run on an account that has onboarded, it stops and says to run it
+  through `make browser-check`, as `cycle-real.mjs` and `stats-real.mjs`
+  do.
+
+`settings-real.mjs` has 37 checks, all passing: AC-9 by the server and on
+the day screen, AC-27's three refusals on the form and from the server
+(409 `same_time`, 409 `before_current_period`, 422 `date_in_future`,
+nothing written), a last day of 1 April, the earlier change's undo
+refused (409 `not_latest`) and the latest undone through the screen, and
+AC-28 on the day screen, the graph's column and the popup, in °F and
+back in °C.
+
 **How it is checked in a browser:**
 - `settings.mjs`, staged: every state of §6.5 (one period, several, a
   change starting tomorrow), the form's refusals, the sentence, undo, the
