@@ -59,6 +59,11 @@ SUPABASE_URL := $(MADAM_DEV_SUPABASE_URL)
 # That project's publishable key, which the server hands to the page
 # (GET /api/config). Public by design, like the URL.
 SUPABASE_PUBLISHABLE_KEY := $(MADAM_DEV_PUBLISHABLE_KEY)
+# That project's secret key, for one request: deleting a user's login when
+# she deletes her account (docs/tech-stack.md §4). A secret, unlike the two
+# above: madam-dev's own, made for this, kept in .env. The server doesn't
+# start without it. Production's comes from Secret Manager, in `deploy`.
+SUPABASE_SECRET_KEY := $(MADAM_DEV_SECRET_KEY)
 
 # The sign-up hook's two values (docs/tech-stack.md §4). The server doesn't
 # start without them, so local runs get throwaway ones, like the local
@@ -115,6 +120,8 @@ MIGRATE_URL_SECRET := madam-migrate-url
 # same way. A new code is a new version, then a PR that moves the pin.
 INVITE_CODE_SECRET := madam-invite-code:1
 AUTH_HOOK_SECRET_SECRET := madam-auth-hook-secret:1
+# madam-prod's secret key, for deleting a login (docs/tech-stack.md §4).
+SUPABASE_SECRET_KEY_SECRET := madam-supabase-secret-key:1
 
 # The first lines of `deploy` and `migrate-prod`: refuse uncommitted or
 # untracked files, and anything but the latest commit on main, so production
@@ -132,6 +139,7 @@ endef
 define require_supabase_url
 	@test -n "$$SUPABASE_URL" || { echo "$@: add MADAM_DEV_SUPABASE_URL to .env (see .env.example)" >&2; exit 1; }
 	@test -n "$$SUPABASE_PUBLISHABLE_KEY" || { echo "$@: add MADAM_DEV_PUBLISHABLE_KEY to .env (see .env.example)" >&2; exit 1; }
+	@test -n "$$SUPABASE_SECRET_KEY" || { echo "$@: add MADAM_DEV_SECRET_KEY to .env (see .env.example)" >&2; exit 1; }
 endef
 
 .PHONY: dev test test-integration lint build frontend check-node db-up db-down \
@@ -207,13 +215,13 @@ ifeq ($(DB),local)
 docker-run: image db-up
 	$(require_supabase_url)
 	docker run --rm -p 8080:8080 --network madam_default \
-	  -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY -e INVITE_CODE -e AUTH_HOOK_SECRET \
+	  -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY -e SUPABASE_SECRET_KEY -e INVITE_CODE -e AUTH_HOOK_SECRET \
 	  -e DATABASE_URL="postgres://madam_app:madam_app@postgres:5432/madam?sslmode=disable" madam-server:dev
 else
 docker-run: image
 	$(require_supabase_url)
 	docker run --rm -p 8080:8080 -e DATABASE_URL \
-	  -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY -e INVITE_CODE -e AUTH_HOOK_SECRET madam-server:dev
+	  -e SUPABASE_URL -e SUPABASE_PUBLISHABLE_KEY -e SUPABASE_SECRET_KEY -e INVITE_CODE -e AUTH_HOOK_SECRET madam-server:dev
 endif
 
 # Builds, pushes and deploys the latest commit on main. CI runs this on every
@@ -232,7 +240,7 @@ deploy:
 	gcloud run deploy madam --project=$(GCP_PROJECT) --region=$(GCP_REGION) \
 	  --image=$(IMAGE):$(TAG) \
 	  --service-account=$(RUN_SERVICE_ACCOUNT) \
-	  --set-secrets=DATABASE_URL=$(DATABASE_URL_SECRET),INVITE_CODE=$(INVITE_CODE_SECRET),AUTH_HOOK_SECRET=$(AUTH_HOOK_SECRET_SECRET) \
+	  --set-secrets=DATABASE_URL=$(DATABASE_URL_SECRET),INVITE_CODE=$(INVITE_CODE_SECRET),AUTH_HOOK_SECRET=$(AUTH_HOOK_SECRET_SECRET),SUPABASE_SECRET_KEY=$(SUPABASE_SECRET_KEY_SECRET) \
 	  --set-env-vars=SUPABASE_URL=$(PROD_SUPABASE_URL),SUPABASE_PUBLISHABLE_KEY=$(PROD_SUPABASE_PUBLISHABLE_KEY) \
 	  --min-instances=0 --max-instances=2 \
 	  --cpu=1 --memory=512Mi --concurrency=80 --timeout=30s \

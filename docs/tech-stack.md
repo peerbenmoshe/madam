@@ -1624,6 +1624,60 @@ merged, as for the invite code): which header the admin API reads an
 for one already gone; and what a deleted user's still-valid token gets from
 `/auth/v1/user` and from a refresh. The answers go here, as "As built".
 
+*As built: the spike* (branch `spike/admin-api`, never merged; madam-dev,
+14 December 2026, `make spike-admin-api`, the key from `.env` and never
+printed):
+
+| Asked | Answered |
+|---|---|
+| The secret key in `apikey` alone | **200**: enough |
+| In `Authorization: Bearer` alone | 401: the gateway needs `apikey` |
+| The publishable key at the admin API | 401 `no_authorization` |
+| Create a user (`POST /admin/users`, `email_confirm`) | 200, not 201 |
+| Delete an existing user | **200 `{}`**, not 204; 0.36 s from Israel |
+| Delete it again, or an id never used | 404 `user_not_found` |
+| Delete with an id that isn't a UUID | 404 too, but `validation_failed` |
+| The deleted user's still-valid token at `/auth/v1/user` | **403** `user_not_found`, "User from sub claim in JWT does not exist" |
+| Its refresh token | 400 `refresh_token_not_found` |
+| madam-dev's access-token lifetime | 3600 s |
+
+What follows:
+- The handler sends `apikey` only, and counts any 2xx as deleted. A 404
+  counts only with `error_code` `user_not_found`: "any 404" would also
+  accept `validation_failed`. Our id is always a UUID, but the check
+  costs nothing and says what was meant.
+- The identity check (PR 9) reads a **403**, not the 401 the plan
+  expected, as "no such user". Supabase also answers 403
+  `session_not_found` for a user whose session ended, so PR 9 treats any
+  401 or 403 from `/auth/v1/user` as a refusal (our 401, which signs the
+  page out), and anything else, or no answer, as 503. Both fail closed. The
+  check runs only when `EnsureUser` creates a row, so it never reaches an
+  account that already has one.
+- A deleted user's page can't refresh its session, so it is signed out
+  within the hour at most.
+
+*As built: `DELETE /api/me`* (PR 8). `api.SupabaseAdmin` holds the key and
+makes the one request; `api.Identities` is its interface, so the handler's
+tests use a fake. The whole request has 8 s (`deleteMeTimeout`): the
+database's 5 s and Supabase's 5 s nest inside it, under the server's 10 s
+write timeout, so a slow Supabase is our 502 and not a cut connection. The
+tests prove the order, not only the result: the fake reads her row
+through its own transaction when it is called, and expects it gone and
+committed. Twelve mutations, each compiling, each failing a named test:
+the identity first, no row deleted, the identity's failure ignored, the
+identity asked after a database failure, any 404 counted as done, no 404
+counted, the key also sent as a Bearer, no timeout, no shape check, no
+swap check, a request sent without an id, the key in an error. Started
+three ways by hand: without the key ("SUPABASE_SECRET_KEY is not set"),
+with a publishable key ("…swapped?") and with a secret key (listening).
+Then once for real: this image, the local database and madam-dev's Auth,
+a throwaway `@example.com` user created with the admin API, onboarded,
+with an entry, a cycle start and a time change. `DELETE /api/me` answered
+204; Supabase then said 403 `user_not_found` to its token and 404 to the
+admin API; as the owner, its rows in `users`, `entries`, `cycle_starts`
+and `measurement_time_periods` were 0, 0, 0 and 0; and a second `DELETE`
+answered 204.
+
 ### Rejected, and when each would win
 
 | Option | Type | Its sweet spot |

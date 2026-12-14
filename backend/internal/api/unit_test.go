@@ -79,7 +79,7 @@ func TestPatchMeRefuses(t *testing.T) {
 		{"kelvin", `{"temperature_unit":"kelvin"}`, 422, codeInvalidValue, fieldTemperatureUnit},
 		{"in capitals", `{"temperature_unit":"Fahrenheit"}`, 422, codeInvalidValue, fieldTemperatureUnit},
 	}
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := decodeAPIError(t, patchMe(t, router, "", tc.body), tc.status)
