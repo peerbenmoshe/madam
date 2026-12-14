@@ -189,6 +189,49 @@ test("a refused undo or unit, in her words", () => {
   });
 });
 
+test("a refused deletion, in her words (design-brief §6.5)", () => {
+  // Her data erased, her login not.
+  assert.deepEqual(
+    t.deleteFailure({ status: 502, code: "identity_not_deleted" }),
+    {
+      kind: "loginLeft",
+      message:
+        "Your entries are erased, but your login couldn't be removed just now.",
+    },
+  );
+  // No answer: nothing was sent.
+  assert.deepEqual(t.deleteFailure({ status: 0 }), {
+    kind: "message",
+    message: "Nothing was deleted. Check your connection and try again.",
+  });
+  assert.deepEqual(t.deleteFailure({ status: 401, code: "unauthorized" }), {
+    kind: "message",
+    message: SESSION_REFUSED,
+  });
+  // The server failed before its commit, or couldn't check the token.
+  for (const failure of [
+    { status: 500, code: "internal" },
+    { status: 503, code: "auth_unavailable" },
+  ]) {
+    assert.deepEqual(t.deleteFailure(failure), {
+      kind: "message",
+      message: "Nothing was deleted. Try again.",
+    });
+  }
+  // Not known: a gateway's 502 or 504 could come after the commit.
+  for (const failure of [
+    { status: 502 },
+    { status: 504 },
+    { status: -1 },
+    { status: 404, code: "not_found" },
+  ]) {
+    assert.deepEqual(t.deleteFailure(failure), {
+      kind: "message",
+      message: TRY_AGAIN,
+    });
+  }
+});
+
 test("the other words", () => {
   assert.equal(t.SETTINGS, "Settings");
   assert.equal(t.UNITS, "Units");
@@ -200,4 +243,17 @@ test("the other words", () => {
   assert.equal(t.EARLIER, "Earlier");
   assert.equal(t.ACCOUNT, "Account");
   assert.equal(t.SIGNED_IN_AS, "Signed in as");
+  // The delete button, its note and its question (design-brief §6.5).
+  assert.equal(t.DELETE_ACCOUNT, "Delete account");
+  assert.equal(
+    t.DELETE_ACCOUNT_NOTE,
+    "Deleting your account erases every entry and cycle. It can't be undone.",
+  );
+  assert.equal(
+    t.DELETE_ACCOUNT_QUESTION,
+    "Delete your account? Your entries, cycles and settings are erased, and so is your login. This can't be undone.",
+  );
+  assert.equal(t.KEEP_ACCOUNT, "Keep my account");
+  assert.equal(t.DELETE_EVERYTHING, "Delete everything");
+  assert.equal(t.ACCOUNT_DELETED, "Account deleted");
 });

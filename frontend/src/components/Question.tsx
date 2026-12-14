@@ -8,6 +8,10 @@ import { Button } from "./Button.tsx";
 // ("Save without" / "Add a temperature"), never OK and Cancel. The answer
 // that goes ahead is the primary button, on the right.
 //
+// A delete question (destructive) turns that around: keeping is the pink
+// button, and deleting is white with red text. The places stay, keeping
+// on the left, so only the emphasis moves (Pe'er, Slice 9).
+//
 // When it appears, the focus moves to the answer that changes nothing.
 // What had the focus (Save) is gone, or covered by the taller bar (Delete,
 // just above it), and a screen reader then reads the question out. Two
@@ -21,9 +25,19 @@ type Props = {
   no: string;
   onYes: () => void;
   onNo: () => void;
+  // Going ahead erases something: "Delete entry", "Delete account".
+  destructive?: boolean;
 };
 
-export function Question({ question, note, yes, no, onYes, onNo }: Props) {
+export function Question({
+  question,
+  note,
+  yes,
+  no,
+  onYes,
+  onNo,
+  destructive = false,
+}: Props) {
   const noRef = useRef<HTMLButtonElement>(null);
   // Again for a new question in the same place.
   useEffect(() => {
@@ -35,10 +49,19 @@ export function Question({ question, note, yes, no, onYes, onNo }: Props) {
       <p className="font-bold">{question}</p>
       {note && <p className="text-sm">{note}</p>}
       <div className="grid grid-cols-2 gap-2">
-        <Button ref={noRef} variant="secondary" onClick={onNo}>
+        <Button
+          ref={noRef}
+          variant={destructive ? "primary" : "secondary"}
+          size="regular"
+          onClick={onNo}
+        >
           {no}
         </Button>
-        <Button size="regular" onClick={onYes}>
+        <Button
+          variant={destructive ? "danger" : "primary"}
+          size="regular"
+          onClick={onYes}
+        >
           {yes}
         </Button>
       </div>

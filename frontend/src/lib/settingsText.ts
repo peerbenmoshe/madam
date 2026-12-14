@@ -57,6 +57,23 @@ export const DATE_IN_FUTURE =
 export const ACCOUNT = "Account";
 export const SIGNED_IN_AS = "Signed in as";
 
+export const DELETE_ACCOUNT = "Delete account";
+export const DELETE_ACCOUNT_NOTE =
+  "Deleting your account erases every entry and cycle. It can't be undone.";
+export const DELETE_ACCOUNT_QUESTION =
+  "Delete your account? Your entries, cycles and settings are erased, and so is your login. This can't be undone.";
+export const KEEP_ACCOUNT = "Keep my account";
+export const DELETE_EVERYTHING = "Delete everything";
+// On the log-in screen, once she is logged out.
+export const ACCOUNT_DELETED = "Account deleted";
+// Her rows are gone and her login isn't: "Try again" sends the same
+// request, which then deletes no row and removes the login.
+export const LOGIN_LEFT =
+  "Your entries are erased, but your login couldn't be removed just now.";
+export const NOTHING_DELETED_OFFLINE =
+  "Nothing was deleted. Check your connection and try again.";
+export const NOTHING_DELETED = "Nothing was deleted. Try again.";
+
 const ADJUSTED = "Readings taken earlier or later are adjusted to this time.";
 
 // ---- what the periods say ----
@@ -253,4 +270,35 @@ export function unitFailure(failure: {
   code?: string;
 }): SettingsFailure {
   return common(failure) ?? { kind: "message", message: TRY_AGAIN };
+}
+
+// deleteFailure reads a refused DELETE /api/me (docs/tech-stack.md §4).
+// loginLeft: her data is erased and her login isn't, so the question gives
+// way to the message and "Try again". Otherwise a message under "Delete
+// account". It says "Nothing was deleted" only when that is known: no
+// answer at all (the request never left, as design-brief §6.5 has it), a
+// token refused, or the server's own failure before anything committed.
+// Any other answer, a gateway's 502 without our code say, could have come
+// after the commit, so it says only "try again", which is safe either way:
+// a second request deletes what is left.
+export type DeleteFailure =
+  { kind: "loginLeft"; message: string } | { kind: "message"; message: string };
+
+export function deleteFailure(failure: {
+  status: number;
+  code?: string;
+}): DeleteFailure {
+  if (failure.status === 502 && failure.code === "identity_not_deleted") {
+    return { kind: "loginLeft", message: LOGIN_LEFT };
+  }
+  if (failure.status === 0) {
+    return { kind: "message", message: NOTHING_DELETED_OFFLINE };
+  }
+  if (failure.status === 401) {
+    return { kind: "message", message: SESSION_REFUSED };
+  }
+  if (failure.code === "internal" || failure.code === "auth_unavailable") {
+    return { kind: "message", message: NOTHING_DELETED };
+  }
+  return { kind: "message", message: TRY_AGAIN };
 }

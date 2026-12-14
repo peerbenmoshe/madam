@@ -155,6 +155,7 @@ Fallback: the system font stack.
 | Chips | 40px, fully rounded, same chosen state | Multiple choices (disturbances, symptoms) |
 | Primary button | 54px, radius 16, `accent` with an ink outline, weight 800 | One per screen: "Add today's entry", "Save entry", "Show day" |
 | Secondary button | 48px, radius 14, ink outline on `surface` | "Close", "Log out", the "no" side of a question |
+| Danger answer | The secondary button with its text in `danger`. *Added in Slice 9* | The "yes" of a delete question: "Delete entry", "Delete everything" |
 | Switch | 50×30, `accent` with ink outline when on | "Cycle starts on this day", "Show raw readings" |
 | Date box | Looks like a field and shows the date as dd/mm/yyyy; the native date picker sits invisibly on top of it (§9) | Every date input |
 | Time box | The date box's twin: it shows the time as 24-hour "07:05" ("hh:mm" in `muted` while empty), with the native time picker invisibly on top (§9). *Built in Slice 3 (`components/TimeBox.tsx`)* | Every time input: the fixed measurement time, and a reading's time in Slice 4 |
@@ -218,6 +219,16 @@ empty.
 Questions that need an answer (save without a temperature, unusual
 temperature, "Did bleeding stop?", delete) **replace the Save button in
 place** with the question and two buttons, never a browser dialog.
+
+- **A delete question turns the emphasis around** (Pe'er, Slice 9).
+  Elsewhere the answer that goes ahead is the pink primary button. When
+  going ahead erases something ("Delete entry", "Delete account"),
+  keeping is the pink button and deleting is the danger answer: white,
+  with red text. The places stay, keeping on the left, and the focus is
+  on keeping either way. A pink "Delete everything" read as the answer
+  the screen recommends, and the focus ring alone didn't say otherwise.
+  `Question`'s `destructive` flag; `day.mjs` and `settings.mjs` check
+  which answer is pink and which red.
 
 ## 6. Screens
 

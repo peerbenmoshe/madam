@@ -5,9 +5,11 @@ import { Screen } from "./components/Screen.tsx";
 import { Toast } from "./components/Toast.tsx";
 import { ApiError, fetchMe } from "./lib/api.ts";
 import type { Me } from "./lib/api.ts";
+import { authClient } from "./lib/auth.ts";
 import { accountProblem } from "./lib/authText.ts";
 import { leave, navigate, usePath } from "./lib/router.ts";
 import { CYCLES_PAGE, HOME, SETTINGS_PAGE, dayOfPath } from "./lib/routes.ts";
+import { ACCOUNT_DELETED } from "./lib/settingsText.ts";
 import { useToday } from "./lib/useToday.ts";
 import { useAuth } from "./lib/useAuth.ts";
 import { CyclesPage } from "./pages/CyclesPage.tsx";
@@ -59,6 +61,27 @@ const SIGNED_OUT_PATHS = [
 function Account({ path }: { path: string }) {
   const { state, finishRecovery } = useAuth();
 
+  // "Account deleted", shown on the log-in screen. It is held here, not in
+  // SignedIn with the other toasts, because SignedIn leaves the page the
+  // moment she is logged out (design-brief §6.5).
+  const [farewell, setFarewell] = useState<string | null>(null);
+  const hideFarewell = useCallback(() => setFarewell(null), []);
+  const accountDeleted = useCallback(async () => {
+    setFarewell(ACCOUNT_DELETED);
+    try {
+      const auth = await authClient();
+      // "local", and its error ignored: Supabase answers this deleted
+      // login's token with 403 user_not_found, and auth-js (2.120.0)
+      // removes the session before it asks and counts a 403 as logged out
+      // (both measured in Slice 9, docs/tech-stack.md §4). It throws only
+      // if the session couldn't be removed.
+      await auth.signOut({ scope: "local" });
+    } catch (error) {
+      setFarewell(null);
+      throw error;
+    }
+  }, []);
+
   // Keep the address bar honest about what is on screen. `replace`, so the
   // Back button doesn't return to a screen that no longer applies.
   const signedIn = state.status === "signedIn";
@@ -103,11 +126,19 @@ function Account({ path }: { path: string }) {
           key={state.session.user.id}
           session={state.session}
           path={path}
+          onAccountDeleted={accountDeleted}
         />
       );
 
     case "signedOut":
-      return <SignedOut path={path} linkFailed={state.linkFailed} />;
+      return (
+        <>
+          <SignedOut path={path} linkFailed={state.linkFailed} />
+          {farewell !== null && (
+            <Toast message={farewell} onDone={hideFarewell} />
+          )}
+        </>
+      );
   }
 }
 
@@ -124,7 +155,15 @@ type Account =
 // sees only that. Onboarding has no address of its own, so it can't be
 // skipped by typing one (docs/tech-stack.md §8). Once she has, the address
 // decides: the home page, or one day (/day/2026-11-15).
-function SignedIn({ session, path }: { session: Session; path: string }) {
+function SignedIn({
+  session,
+  path,
+  onAccountDeleted,
+}: {
+  session: Session;
+  path: string;
+  onAccountDeleted: () => Promise<void>;
+}) {
   const [account, setAccount] = useState<Account>({ state: "checking" });
   // Counts the reads, so "Try again" can ask for another.
   const [attempt, setAttempt] = useState(0);
@@ -220,6 +259,7 @@ function SignedIn({ session, path }: { session: Session; path: string }) {
               email={session.user.email ?? ""}
               onToast={setToast}
               onNotOnboarded={readAgain}
+              onDeleted={onAccountDeleted}
             />
           ) : (
             <HomePage today={today} onNotOnboarded={readAgain} />
