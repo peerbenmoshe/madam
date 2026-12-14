@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppBar } from "../components/AppBar.tsx";
 import { BackButton } from "../components/BackButton.tsx";
-import { Button, LinkButton } from "../components/Button.tsx";
+import { Button, DangerButton, LinkButton } from "../components/Button.tsx";
 import { DateBox } from "../components/DateBox.tsx";
 import { Question } from "../components/Question.tsx";
 import { FormError } from "../components/Screen.tsx";
@@ -10,12 +10,14 @@ import { TimeBox } from "../components/TimeBox.tsx";
 import {
   ApiError,
   changeMeasurementTime,
+  deleteAccount,
   fetchMe,
   fetchMeasurementTimes,
   setUnit,
   undoMeasurementTime,
 } from "../lib/api.ts";
 import type { Me } from "../lib/api.ts";
+import { TRY_AGAIN } from "../lib/authText.ts";
 import { GRAPH } from "../lib/cyclesText.ts";
 import { LOADING, LOG_OUT, RETRY, graphFailure } from "../lib/graphText.ts";
 import { leave } from "../lib/router.ts";
@@ -25,8 +27,14 @@ import {
   CANCEL,
   CHANGE_TIME,
   CHANGE_UNDONE,
+  DELETE_ACCOUNT,
+  DELETE_ACCOUNT_NOTE,
+  DELETE_ACCOUNT_QUESTION,
+  DELETE_EVERYTHING,
   EARLIER,
+  KEEP_ACCOUNT,
   KEEP_IT,
+  LOGIN_LEFT,
   MEASUREMENT_TIME,
   NEW_TIME,
   SAVE_CHANGE,
@@ -42,6 +50,7 @@ import {
   changeProblems,
   changeSentence,
   current,
+  deleteFailure,
   earlierLines,
   earliestLastDay,
   hasChange,
@@ -72,6 +81,9 @@ type Props = {
   // The app's toast, for a change saved or undone.
   onToast: (message: string) => void;
   onNotOnboarded: () => void;
+  // Her account is gone: log her out, to "Account deleted" on the log-in
+  // screen. Rejects only if this browser's session couldn't be removed.
+  onDeleted: () => Promise<void>;
 };
 
 type Read =
@@ -82,6 +94,10 @@ type Read =
 // What the measurement-time group shows under the time.
 type Open = "nothing" | "undo" | "form";
 
+// What "Delete account" shows under it: its note, the question, or, once
+// her data is erased and her login isn't, that message with "Try again".
+type Deleting = "no" | "asking" | "loginLeft";
+
 const EMPTY_FORM: ChangeForm = { time: "", lastDate: "" };
 
 const TITLE =
@@ -89,7 +105,13 @@ const TITLE =
 const GROUP = "border-rule border-t pt-5 pb-6";
 const GROUP_HEADING = "mb-3 text-xl font-extrabold";
 
-export function SettingsPage({ today, email, onToast, onNotOnboarded }: Props) {
+export function SettingsPage({
+  today,
+  email,
+  onToast,
+  onNotOnboarded,
+  onDeleted,
+}: Props) {
   const [read, setRead] = useState<Read>({ state: "loading" });
   const readAgain = useReadAgain();
   const [attempt, setAttempt] = useState(0);
@@ -138,6 +160,49 @@ export function SettingsPage({ today, email, onToast, onNotOnboarded }: Props) {
 
   const logOut = useLogOut();
 
+  // ---- deleting the account (design-brief §6.5) ----
+  const [deleting, setDeleting] = useState<Deleting>("no");
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  // The question's buttons are gone: the focus goes to "Try again", so a
+  // screen reader reads the message next to it.
+  useEffect(() => {
+    if (deleting === "loginLeft") retryRef.current?.focus();
+  }, [deleting]);
+
+  async function deleteIt() {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteProblem(null);
+    try {
+      await deleteAccount();
+    } catch (error) {
+      const failure = deleteFailure(
+        error instanceof ApiError ? error : { status: -1 },
+      );
+      if (failure.kind === "loginLeft") {
+        setDeleting("loginLeft");
+      } else {
+        // Nothing changed for her: back to the button, the reason under it.
+        setDeleting((was) => (was === "loginLeft" ? was : "no"));
+        setDeleteProblem(failure.message);
+      }
+      setDeleteBusy(false);
+      return;
+    }
+    try {
+      await onDeleted();
+    } catch {
+      // Deleted, but this browser kept its session. Sent again, the request
+      // answers 204 (nothing left to delete), and logging out is tried again.
+      setDeleting("no");
+      setDeleteProblem(TRY_AGAIN);
+      setDeleteBusy(false);
+    }
+  }
+
   // A failure of any of the three writes: notOnboarded leaves; readAgain
   // reads the periods again and says why.
   function failed(failure: SettingsFailure) {
@@ -172,6 +237,54 @@ export function SettingsPage({ today, email, onToast, onNotOnboarded }: Props) {
           {LOG_OUT}
         </Button>
         {logOut.problem && <FormError>{logOut.problem}</FormError>}
+      </div>
+      <div className="mt-3 grid gap-3">
+        {deleting === "loginLeft" ? (
+          <>
+            <FormError>{LOGIN_LEFT}</FormError>
+            <Button
+              ref={retryRef}
+              variant="secondary"
+              className="justify-self-start"
+              disabled={deleteBusy}
+              onClick={() => void deleteIt()}
+            >
+              {RETRY}
+            </Button>
+          </>
+        ) : (
+          <>
+            <DangerButton
+              ref={deleteRef}
+              disabled={deleteBusy}
+              onClick={() => {
+                setDeleteProblem(null);
+                setDeleting("asking");
+              }}
+            >
+              {DELETE_ACCOUNT}
+            </DangerButton>
+            {deleting === "asking" ? (
+              <Question
+                question={DELETE_ACCOUNT_QUESTION}
+                yes={DELETE_EVERYTHING}
+                no={KEEP_ACCOUNT}
+                onYes={() => {
+                  setDeleting("no");
+                  void deleteIt();
+                }}
+                onNo={() => {
+                  setDeleting("no");
+                  // Back where she was.
+                  deleteRef.current?.focus();
+                }}
+              />
+            ) : (
+              <p className="text-muted text-sm">{DELETE_ACCOUNT_NOTE}</p>
+            )}
+            {deleteProblem && <FormError>{deleteProblem}</FormError>}
+          </>
+        )}
       </div>
     </section>
   );

@@ -85,6 +85,13 @@ export function saveDay(date: string, body: DayBody): Promise<Day> {
   return call<Day>("PUT", `/api/days/${date}`, body);
 }
 
+// Deletes her account (DELETE /api/me): every row of hers, then her login
+// (docs/tech-stack.md §4). 204 once both are gone; sent again after a 502,
+// it deletes what is left.
+export function deleteAccount(): Promise<void> {
+  return call<void>("DELETE", "/api/me");
+}
+
 // Deletes the day's entry (DELETE /api/days/{date}/entry). The server
 // answers 204 whether or not there was one: either way, there is none now.
 export function deleteEntry(date: string): Promise<void> {

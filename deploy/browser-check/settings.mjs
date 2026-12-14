@@ -2,9 +2,9 @@
 // use it (docs/design-brief.md §6.5). See README.md in this folder. The
 // browser setup is stats.mjs's.
 //
-// Nothing here reaches our API's data: a staged server answers GET and
-// PATCH /api/me and the measurement-time routes, keeping her rows as the
-// real one does. That the page and the server agree is settings-real.mjs
+// Nothing here reaches our API's data: a staged server answers GET, PATCH
+// and DELETE /api/me and the measurement-time routes, keeping her rows as
+// the real one does. That the page and the server agree is settings-real.mjs
 // (Slice 9's PR 13).
 //
 //   node settings.mjs <folder for screenshots> [BASE]
@@ -115,7 +115,7 @@ const longDate = (iso) => `${WEEKDAYS[new Date(iso + "T00:00:00Z").getUTCDay()]}
 let rows = [{ from: null, time: "07:00" }];
 const periods = () => rows.map((r, i) => ({ from: r.from, to: i + 1 < rows.length ? addDays(rows[i + 1].from, -1) : null, time: r.time }));
 // A whole reply in place of what the server would answer, once.
-let patchReply = null, timesReply = null, postReply = null, deleteReply = null;
+let patchReply = null, timesReply = null, postReply = null, deleteReply = null, deleteMeReply = null;
 let patchDelay = 0;
 const sent = []; // every request: { method, path, body }
 const sentOf = (method, path) => sent.filter((r) => r.method === method && r.path === path);
@@ -134,6 +134,8 @@ ws.addEventListener("message", (m) => {
   if (url.pathname === "/api/me" && request.method === "PATCH") {
     if (patchReply) { reply = patchReply; patchReply = null; }
     else { me = { ...me, temperature_unit: body.temperature_unit }; reply = { status: 200, delay: patchDelay, body: me }; }
+  } else if (url.pathname === "/api/me" && request.method === "DELETE") {
+    if (deleteMeReply) { reply = deleteMeReply; deleteMeReply = null; } else reply = { status: 204, body: null };
   } else if (url.pathname === "/api/me") {
     reply = { status: 200, body: me };
   } else if (url.pathname === "/api/measurement-times" && request.method === "GET") {
@@ -155,7 +157,7 @@ ws.addEventListener("message", (m) => {
   if (reply === "offline") return void S("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" });
   setTimeout(() => void S("Fetch.fulfillRequest", { requestId, responseCode: reply.status,
     responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Cache-Control", value: "no-store" }],
-    body: Buffer.from(JSON.stringify(reply.body)).toString("base64") }), reply.delay ?? 0);
+    body: Buffer.from(reply.body === null ? "" : JSON.stringify(reply.body)).toString("base64") }), reply.delay ?? 0);
 });
 await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/days*" }, { urlPattern: "*/api/measurement-times*" }] });
 
@@ -213,7 +215,7 @@ try {
   check("…no undo and no Earlier with one period", !(await has("Undo this change")) && !(await has("Earlier")));
   check("…and Change measurement time", await hasButton("Change measurement time"));
   check("°C is chosen", (await unitChecked()) === "°C", String(await unitChecked()));
-  check("Account: Signed in as her address, and Log out", (await js(`document.querySelector('section[aria-labelledby="settings-account"]').innerText.split(/\\n+/).join("|")`)) === "Account|Signed in as|someone@example.com|Log out" && (await hasButton("Log out")), await bodyText());
+  check("Account: Signed in as her address, and Log out", (await js(`document.querySelector('section[aria-labelledby="settings-account"]').innerText.split(/\\n+/).join("|")`)) === "Account|Signed in as|someone@example.com|Log out|Delete account|Deleting your account erases every entry and cycle. It can't be undone." && (await hasButton("Log out")), await bodyText());
   await screen("p-settings");
 
   // ---- the unit, saved on tap ----
@@ -327,6 +329,44 @@ try {
   await openSettings();
   await click("Log out");
   check("Log out returns to Log in", await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after log out"), await h1());
+
+  // ---- Delete account ----
+  await js(`localStorage.setItem("madam.auth", ${q(JSON.stringify(fakeSession))})`);
+  await openSettings();
+  const deletes = () => sentOf("DELETE", "/api/me").length;
+  await click("Delete account");
+  check("Delete account asks in place", await has("Delete your account? Your entries, cycles and settings are erased, and so is your login. This can't be undone."), await bodyText());
+  check("…with Keep my account focused, and Delete everything", (await focused()) === "Keep my account" && (await hasButton("Delete everything")), await focused());
+  check("…in the note's place", !(await has("Deleting your account erases")));
+  await screen("p-settings-delete");
+  await click("Keep my account");
+  check("Keep my account: the note again, the focus on Delete account, nothing sent",
+    (await has("Deleting your account erases")) && (await focused()) === "Delete account" && deletes() === 0, `${await focused()} ${deletes()}`);
+  deleteMeReply = "offline";
+  await click("Delete account");
+  await click("Delete everything");
+  await waitFor(`document.body.innerText.includes("Nothing was deleted.")`, "the offline refusal");
+  check("no connection: nothing was deleted, said under the button", (await has("Nothing was deleted. Check your connection and try again.")) && (await hasButton("Delete account")) && deletes() === 1, await bodyText());
+  deleteMeReply = { status: 500, body: apiError("internal") };
+  await click("Delete account");
+  check("…asking again clears it", !(await has("Nothing was deleted.")));
+  await click("Delete everything");
+  await waitFor(`document.body.innerText.includes("Nothing was deleted.")`, "the 500");
+  check("the server failed before its commit: nothing was deleted", (await has("Nothing was deleted. Try again.")) && deletes() === 2, await bodyText());
+  deleteMeReply = { status: 502, body: apiError("identity_not_deleted") };
+  await click("Delete account");
+  await click("Delete everything");
+  await waitFor(`document.body.innerText.includes("login couldn't be removed")`, "the 502");
+  check("her data erased, her login not: said, with Try again focused",
+    (await has("Your entries are erased, but your login couldn't be removed just now.")) && (await focused()) === "Try again" && deletes() === 3, `${await focused()} ${await bodyText()}`);
+  check("…and no Delete account to ask again", !(await hasButton("Delete account")));
+  await screen("p-settings-login-left");
+  await click("Try again");
+  await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after the deletion");
+  check("Try again: the same request, then the log-in screen at /", deletes() === 4 && (await h1()) === "Log in" && (await path()) === "/", `${deletes()} ${await h1()} ${await path()}`);
+  check("…with the toast Account deleted", (await toast()) === "Account deleted", String(await toast()));
+  check("…and no session left in this browser", (await js(`localStorage.getItem("madam.auth")`)) === null);
+  await screen("p-login-account-deleted");
 } catch (error) {
   failed++;
   console.log("STOPPED: " + error.message);

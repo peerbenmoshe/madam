@@ -1640,6 +1640,7 @@ printed):
 | The deleted user's still-valid token at `/auth/v1/user` | **403** `user_not_found`, "User from sub claim in JWT does not exist" |
 | Its refresh token | 400 `refresh_token_not_found` |
 | madam-dev's access-token lifetime | 3600 s |
+| `POST /auth/v1/logout`, `scope=local` or `global`, with the deleted user's token (measured in PR 12) | **403** `user_not_found` |
 
 What follows:
 - The handler sends `apikey` only, and counts any 2xx as deleted. A 404
@@ -1655,6 +1656,12 @@ What follows:
   account that already has one.
 - A deleted user's page can't refresh its session, so it is signed out
   within the hour at most.
+- Logging out after the deletion (PR 12) is `signOut({ scope: "local" })`,
+  and its 403 is no failure. auth-js 2.120.0 (read in
+  `node_modules/@supabase/auth-js`, `GoTrueClient._signOut`) removes a
+  `local` session **before** it sends the request, and counts a 401, 403
+  or 404 answer as logged out. So the page is logged out whatever
+  Supabase says; the call throws only if the browser's storage refuses.
 
 *As built: the check on row creation* (PR 9). `EnsureUser` is `:execrows`;
 `ensureUser` (`internal/api/me.go`) asks only when it returns 1, from GET
@@ -3985,6 +3992,33 @@ to 99.6 with the marker at the top edge. The staged graph first drew the
 
 `settings.mjs` makes 41 checks on a staged server that keeps her periods
 as the real one does (a POST adds one, a DELETE removes the last).
+
+*As built (PR 12):* "Delete account" is the danger button under "Log
+out", with §6.5's note under it. The question takes the note's place, so
+"Keep my account" puts the focus back on the button, as "Keep it" does
+on the day screen.
+- **Which failure says "Nothing was deleted".** Only the answers that
+  prove it: none at all (§6.5's offline case), a refused token (401), and
+  the server's own `internal` or `auth_unavailable`, both sent before the
+  commit. Any other answer, a gateway's 502 or 504 without our code,
+  could come after the commit, so it says only "Something went wrong. Try
+  again.", which is right either way: a second request deletes what is
+  left (§4). "Nothing was deleted. Try again." is the 500's wording; §6.5
+  words only the offline case.
+- **After a 502 `identity_not_deleted`** the message and "Try again"
+  replace the button and the question, and "Try again" takes the focus.
+  There is no "Delete account" beside it: her data is already gone, and
+  asking again would send the same request.
+- **"Account deleted" is held by `App.tsx`'s `Account`,** not by
+  `SignedIn` with the other toasts: `SignedIn` leaves the page when the
+  session ends, and the log-in screen is `SignedOut`'s. Logging out is
+  §4's `signOut({ scope: "local" })`; if it throws, the screen says "Try
+  again", and the same request answers 204 again.
+
+`settings.mjs` gains 12 checks: the question, "Keep my account", the
+offline, 500 and 502 failures, then "Try again" to the log-in screen with
+the toast and no session left. A real deletion through the screen is PR
+13's `delete-real.mjs`.
 
 **How it is checked in a browser:**
 - `settings.mjs`, staged: every state of §6.5 (one period, several, a
