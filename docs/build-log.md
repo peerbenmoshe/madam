@@ -1643,3 +1643,93 @@ Pe'er's call.
 **Carried forward:** Slice 9 moves "Log out" into Settings, beside
 "Cycles", and can reuse `BackButton` and `useReadAgain` (`build-order.md`,
 Slice 9). `CLAUDE.md` is still due its trim, in its own PR.
+
+## Slice 9 — Settings and account (13–14 December 2026, PRs #116–#131)
+
+Units, the measurement time with its history, change and undo, Log out, and
+account deletion. The plan is in `tech-stack.md` (§3, §4, §8),
+`fam-rules.md` (§4, §12.8), `data-model.md` (§4.4, §8.8),
+`design-brief.md` (§5, §6.5) and `spec-v1.md` (§2, §7, §11, §12).
+
+**Decided:**
+- **The latest time change can be undone,** by naming its first day.
+  Without it, a mistyped time could never be corrected for the dates it
+  covers; naming the day makes a repeated request remove one change, not
+  two. It cost migration `00005` (`DELETE` on the periods).
+- **Two changes at once take turns:** a lock on her `users` row, so both
+  can't pass the guardrails against the same period.
+- **Deletion is our rows first, then the login.** If the second step
+  fails she has an empty account and can try again; the other order could
+  leave health data with no way to log in.
+- **A token outlives its login by up to an hour,** and must not create the
+  account again, so a request that would create a `users` row asks
+  Supabase first. Existing rows are never asked about.
+- **In a delete question, keeping is the pink answer** (Pe'er, at the
+  Delete account PR), for "Delete entry" too.
+- **Pe'er let Claude merge this slice's PRs,** and looked at the Settings
+  screen and Delete account before they merged.
+
+**Surprise: Supabase answers a deleted user's token with 403, not 401.**
+The spike measured it before the deletion code, so the check that stops a token
+from creating the account again reads 401 or 403 as "no such login".
+
+**Surprise: production's front end isn't the image.** The smoke test
+passed locally and in CI, and failed against production: Cloud Run's front
+end resets an HTTP/2 GET that carries a body, and the test sent one with
+every method (#125).
+
+**Surprise: a comment said the opposite of the library.** `useLogOut.ts`
+said that offline, log-out fails and she stays logged in. auth-js removes
+the session first, so she is logged out anyway. Read while building the
+deletion; corrected with a check that fails for the other behaviour (#129).
+
+**Surprise: `make migrate-prod` refused a clean `main`.** An old Claude
+Code worktree under `.claude/worktrees/` made `git status` non-empty; the
+folder is ignored now (#123).
+
+**Mistakes of mine worth keeping:**
+- **Three mutations that didn't compile,** refused by TypeScript's
+  unused-parameter rule, so they proved nothing. Rewritten to compile, then
+  each failed a test. A mutation script also stopped halfway once and left
+  a mutation in the file; a search found it, and the script now restores
+  the file whatever happens.
+- **A field read where it isn't:** the first real pass read the adjusted
+  value from `GET /api/days/{date}`, which gives the entry as typed. The
+  graph's range answer has it.
+- **Numbers written before counting:** "16 checks" (15), and "five PRs
+  more than planned" (four). Both were caught by counting before the PR.
+- **A plan that could pass on nothing:** counting a deleted account's rows
+  only afterwards would also be zero against the wrong database. The shell
+  now counts them before as well, with the same query.
+
+**Verified rather than assumed:**
+- **AC-9 and AC-27 to AC-29,** staged and against the real server;
+  **AC-29 end to end** on a throwaway account made with the admin API: no
+  row in any table with a `user_id` column, nor in `users`, and the admin
+  API answers 404. **AC-16** for every new route, as `madam_app` too.
+- **71 deliberate breakages,** from the PR records, each compiling, all
+  caught; and three checks seen failing against a build without the
+  change (both delete questions' colours, and the deletion stopped
+  halfway, where the trap then removed the login and the rows).
+- **In a browser:** 1126 checks in sixteen scripts and the deletion's
+  shell checks, all passing, against 1005 in thirteen after Slice 8. The
+  page's unit tests grew from 227 to 249.
+
+**Lessons:**
+- **Read the library before describing it.** The log-out comment was
+  written from expectation, and a check now holds the real behaviour.
+- **A zero needs a count of something first,** with the same query.
+- **Run the smoke test against production after a deploy.** Its front end
+  behaves differently from anything local.
+- **Pe'er's look changes things a check can't:** which answer a delete
+  question invites.
+
+**Not done, and known:**
+- The new routes' timings, locally or on production.
+- Settings, the day screen in °F and Delete account on a real phone.
+- Whether Supabase's logs or backups keep anything of a deleted account
+  (`build-order.md` §5, the legal check).
+- Everything still open from Slices 2 to 8 (`CLAUDE.md`'s list).
+
+**Carried forward:** Slice 10, the v1 review pass. `CLAUDE.md` is still due
+its trim, in its own PR. `spike/admin-api` stays unmerged, as every spike.

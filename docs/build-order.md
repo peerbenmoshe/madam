@@ -1174,6 +1174,39 @@ key; §8: the screen, the checks and the order of the fourteen PRs),
 `fam-rules.md` (§4, §12.8), `data-model.md` (§4.4, §8.8), `design-brief.md`
 (§5, §6.1, §6.5) and `spec-v1.md` (§2, §7, §11, §12). No new dependency.
 
+**✅ Done (14 December 2026, PRs #116–#131, and this record).** Settings is
+on production at `/settings`: the unit, saved on tap and followed by every
+screen that shows a temperature, the day screen's input included; the
+measurement time with its history, its change and the latest change's undo;
+Log out; and Delete account, which erases her rows and then her login.
+- **AC-9 and AC-27 to AC-29 pass,** staged (`settings.mjs`, `day.mjs`,
+  `graph.mjs`) and against the real server (`settings-real.mjs`), and
+  AC-29 end to end on a throwaway account (`delete-real.sh`): no row of it
+  in any table with a `user_id` column, nor in `users`, and the admin API
+  answers 404 for its login.
+- **Every guardrail of `spec-v1.md` §7 holds** in `fam` (MC1–MC9, U1–U4,
+  H1–H2), at the API and in the form, and the real server refuses each.
+- **AC-16 holds** for every new endpoint, through the API and as
+  `madam_app`, the caller's own rows included.
+- **Built as planned, in seventeen PRs where thirteen were planned** (the
+  plan's fourteen steps include the spike, a branch that was never
+  merged, `spike/admin-api`). Not quite in its order: the undo route (PR
+  5, #120) waited for `make migrate-prod`, and the °F screens (PR 10,
+  #122) were ready, and merged, before deletion (PR 8, #124). The four
+  more: `.claude/worktrees/` ignored so `make migrate-prod` would run
+  (#123), a smoke-test fix found on production (#125), a corrected comment
+  about logging out offline (#129), and PR 13 split in two (#130, #131).
+- **Pe'er's manual steps:** `make migrate-prod` for `00005`, and the
+  production secret `madam-supabase-secret-key:1`, each before the PR that
+  needed it.
+- **Pe'er looked at the Settings screen (#127) and Delete account (#128)**
+  before they merged. His look changed both delete questions: keeping is
+  the pink answer. He also deleted an account through the screen on
+  madam-dev. Claude merged the rest, as allowed for this slice.
+- **Still open:** the new routes' timings on production; Settings, °F and
+  deletion on a real phone; whether Supabase's logs or backups keep
+  anything after a deletion (§5, the legal check).
+
 ### Slice 10 — v1 review pass
 
 The repository has been public since day one (`tech-stack.md` §12), so this is a
@@ -1192,7 +1225,9 @@ with screenshots and the live URL. Add the `LICENSE` (MIT). Then tag `v1.0.0`.
 - **Nightly `pg_dump`** to encrypted storage. Free, and turns "lose the database,
   lose everything" into "lose a day". The single highest-value thing on this list.
 - The legal and privacy check, **before** sign-up is opened to anyone beyond the
-  invite code.
+  invite code. It includes a question Slice 9 left open: whether Supabase's
+  logs or backups keep anything of an account after it is deleted (our rows
+  and the login are gone; `tech-stack.md` §4).
 - Paper-chart-style export (v2).
 - The WhatsApp bot (v3) — another client of the same API.
 - Everything in `spec-v1.md` §14.
