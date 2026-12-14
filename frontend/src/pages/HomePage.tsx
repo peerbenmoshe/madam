@@ -44,7 +44,6 @@ import {
   LATER,
   LEGEND_BUTTON,
   LOADING,
-  LOG_OUT,
   NEXT_CYCLE,
   PRESETS_LABEL,
   PREVIOUS_CYCLE,
@@ -70,6 +69,7 @@ import {
 } from "../lib/router.ts";
 import {
   CYCLES_PAGE,
+  SETTINGS_PAGE,
   HOME,
   dayPath,
   graphOfAddress,
@@ -79,7 +79,7 @@ import {
 import { useShowRaw } from "../lib/showRaw.ts";
 import { CYCLES } from "../lib/cyclesText.ts";
 import { useReadAgain } from "../lib/useReadAgain.ts";
-import { useLogOut } from "../lib/useLogOut.ts";
+import { SETTINGS } from "../lib/settingsText.ts";
 
 // The home screen: her temperatures over the window the address names
 // (docs/design-brief.md §6.1, docs/tech-stack.md §8). The address is the
@@ -296,7 +296,6 @@ export function HomePage({ today, onNotOnboarded }: Props) {
   const knownToday = todayDay?.date === today ? todayDay : null;
 
   const [showRaw, setShowRaw] = useShowRaw();
-  const logOut = useLogOut();
   const openDay = (date: string) =>
     navigate(dayPath(date), { fromGraph: true });
   const openPopup = (date: string) =>
@@ -355,8 +354,8 @@ export function HomePage({ today, onNotOnboarded }: Props) {
         <NavLink onClick={() => navigate(CYCLES_PAGE, { fromGraph: true })}>
           {CYCLES}
         </NavLink>
-        <NavLink disabled={logOut.busy} onClick={logOut.logOut}>
-          {LOG_OUT}
+        <NavLink onClick={() => navigate(SETTINGS_PAGE, { fromGraph: true })}>
+          {SETTINGS}
         </NavLink>
       </AppBar>
       <div className="pt-2.5 pb-[18px]">
@@ -367,7 +366,6 @@ export function HomePage({ today, onNotOnboarded }: Props) {
         <p className="text-muted mt-1 min-h-6">
           {knownToday && homeLine(knownToday)}
         </p>
-        {logOut.problem && <FormError>{logOut.problem}</FormError>}
       </div>
 
       <section className="bg-sheet border-rule -mx-4 border-y pt-3 pb-2.5">

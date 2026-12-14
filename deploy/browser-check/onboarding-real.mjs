@@ -181,6 +181,9 @@ try {
   // ---- and it lasts ----
   await goto("/");
   check("after a reload: still past onboarding", await waitFor(HOME_GRAPH, "the graph"), await bodyText());
+  // "Log out" is on Settings (Slice 9), the graph's app bar's other link.
+  await goto("/settings");
+  await waitFor(`document.querySelector("h1")?.textContent === "Settings"`, "Settings");
   await click("Log out");
   check("Log out returns to Log in", await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after log out"), await h1());
 } catch (error) {

@@ -3968,6 +3968,24 @@ to 99.6 with the marker at the top edge. The staged graph first drew the
 14-day axis down to 96.4: today's entry, saved earlier in the script in
 °C, was passed on as °F. That was the staging, not the page.
 
+*As built (PR 11):* three choices the plan left open.
+- **No "Change measurement time" while a change waits to start.** When
+  the latest period begins after today, a new change would need a last
+  day on or after that start (§3's `before_current_period`) and on or
+  before today (`date_in_future`): no day is both, so the form could only
+  fail. The screen offers "Undo this change" alone until the day comes.
+- **The Account group is there whatever the reads do.** "Log out" left
+  the graph's app bar for this screen (the bar is now "Cycles Settings"),
+  so a failed or slow read must not hide it: the group needs only the
+  session, and shows under "Loading…" and under a failure's "Try again".
+  The five real passes now log out through `/settings`.
+- **The unit is saved on the tap,** with both choices disabled until the
+  answer. A failure goes back to the unit the server holds and says why
+  under the control; there is nothing to undo, because nothing changed.
+
+`settings.mjs` makes 41 checks on a staged server that keeps her periods
+as the real one does (a POST adds one, a DELETE removes the last).
+
 **How it is checked in a browser:**
 - `settings.mjs`, staged: every state of §6.5 (one period, several, a
   change starting tomorrow), the form's refusals, the sentence, undo, the

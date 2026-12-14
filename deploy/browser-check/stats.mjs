@@ -230,8 +230,8 @@ try {
   // ---- from the graph to the screen ----
   await goto("/?days=30");
   await waitFor(HOME_GRAPH, "the graph");
-  check("the home screen's app bar has Cycles, then Log out",
-    (await js(`[...document.querySelectorAll('nav[aria-label="Main"] button')].map((b) => b.textContent).join()`)) === "Cycles,Log out");
+  check("the home screen's app bar has Cycles, then Settings",
+    (await js(`[...document.querySelectorAll('nav[aria-label="Main"] button')].map((b) => b.textContent).join()`)) === "Cycles,Settings");
   reads.length = 0;
   await click("Cycles");
   await waitFor(onCycles, "the Cycles screen");

@@ -446,6 +446,9 @@ try {
   const unchanged = await api("GET", `/api/days/${today}`);
   check("none of that changed today's entry", unchanged.body?.entry?.temperature?.hundredths === 3420, q(unchanged.body));
 
+  // "Log out" is on Settings (Slice 9), the graph's app bar's other link.
+  await goto("/settings");
+  await waitFor(`document.querySelector("h1")?.textContent === "Settings"`, "Settings");
   await click("Log out");
   check("Log out returns to Log in", await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after log out"), await h1());
 } catch (error) {

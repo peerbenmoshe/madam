@@ -294,6 +294,9 @@ try {
   check("answered 200 eleven times in a row", Array.isArray(times));
   if (times) console.log(`      GET /api/cycles, 10 times: median ${((times[4] + times[5]) / 2).toFixed(1)} ms, ${times[0].toFixed(1)}–${times[9].toFixed(1)} ms (this image, this database)`);
 
+  // "Log out" is on Settings (Slice 9), the graph's app bar's other link.
+  await goto("/settings");
+  await waitFor(`document.querySelector("h1")?.textContent === "Settings"`, "Settings");
   await click("Log out");
   check("Log out returns to Log in", await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after log out"), await h1());
 } catch (error) {
