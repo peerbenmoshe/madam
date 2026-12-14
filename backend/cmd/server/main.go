@@ -93,7 +93,7 @@ func run() error {
 	if secretKey == "" {
 		return errors.New("SUPABASE_SECRET_KEY is not set")
 	}
-	identities, err := api.NewSupabaseAdmin(supabaseURL, secretKey, &http.Client{Timeout: 10 * time.Second})
+	identities, err := api.NewSupabaseAdmin(supabaseURL, secretKey, publishableKey, &http.Client{Timeout: 10 * time.Second})
 	if err != nil {
 		return fmt.Errorf("SUPABASE_SECRET_KEY: %w", err)
 	}

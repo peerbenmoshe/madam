@@ -34,15 +34,20 @@ var testConfig = func() PublicConfig {
 // noHook stands in for the sign-up hook in routers whose tests don't call it.
 var noHook = http.NotFoundHandler()
 
-// noIdentities is the Supabase side for tests that don't delete an
-// account: it fails the call, so a test that reaches it by mistake sees a
-// 502, not a silent success.
-var noIdentities Identities = failingIdentities{}
+// liveIdentities is the Supabase side for tests that don't delete an
+// account: every login exists, so a first request creates its row; and a
+// deletion fails, so a test that reaches one by mistake sees a 502, not a
+// silent success.
+var liveIdentities Identities = everyLoginExists{}
 
-type failingIdentities struct{}
+type everyLoginExists struct{}
 
-func (failingIdentities) DeleteIdentity(context.Context, pgtype.UUID) error {
-	return errors.New("no identities in this test")
+func (everyLoginExists) DeleteIdentity(context.Context, pgtype.UUID) error {
+	return errors.New("no deletions in this test")
+}
+
+func (everyLoginExists) IdentityExists(context.Context, string) (bool, error) {
+	return true, nil
 }
 
 // No path under /api/ may ever reach the frontend.
@@ -70,7 +75,7 @@ func TestAPIPathsNeverReachFrontend(t *testing.T) {
 		{http.MethodPost, "/api/me", http.StatusMethodNotAllowed},
 	}
 
-	router := NewRouter(fakeDB{}, nil, noAuth, noHook, noIdentities, testConfig, fakeFrontend)
+	router := NewRouter(fakeDB{}, nil, noAuth, noHook, liveIdentities, testConfig, fakeFrontend)
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -106,7 +111,7 @@ func TestOtherPathsReachFrontend(t *testing.T) {
 		{http.MethodDelete, "/day/2026-11-06", http.StatusMethodNotAllowed, false},
 	}
 
-	router := NewRouter(fakeDB{}, nil, noAuth, noHook, noIdentities, testConfig, fakeFrontend)
+	router := NewRouter(fakeDB{}, nil, noAuth, noHook, liveIdentities, testConfig, fakeFrontend)
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -125,7 +130,7 @@ func TestOtherPathsReachFrontend(t *testing.T) {
 }
 
 func TestSecurityHeadersEverywhere(t *testing.T) {
-	router := NewRouter(fakeDB{}, nil, noAuth, noHook, noIdentities, testConfig, fakeFrontend)
+	router := NewRouter(fakeDB{}, nil, noAuth, noHook, liveIdentities, testConfig, fakeFrontend)
 	for _, path := range []string{"/", "/api/health", "/api/nope"} {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

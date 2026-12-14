@@ -10,7 +10,10 @@ import (
 	"time"
 )
 
-const testSecretKey = "sb_secret_test-KEY_1"
+const (
+	testSecretKey      = "sb_secret_test-KEY_1"
+	testPublishableKey = "sb_publishable_test-KEY_2"
+)
 
 func TestNewSupabaseAdminRefuses(t *testing.T) {
 	for _, tc := range []struct {
@@ -24,7 +27,7 @@ func TestNewSupabaseAdminRefuses(t *testing.T) {
 		{"not https", "http://project.example", testSecretKey, "supabase url"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewSupabaseAdmin(tc.url, tc.key, http.DefaultClient)
+			_, err := NewSupabaseAdmin(tc.url, tc.key, "sb_publishable_x", http.DefaultClient)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want one saying %s", err, tc.want)
 			}
@@ -34,7 +37,7 @@ func TestNewSupabaseAdminRefuses(t *testing.T) {
 			}
 		})
 	}
-	if _, err := NewSupabaseAdmin(testSupabaseURL, testSecretKey, http.DefaultClient); err != nil {
+	if _, err := NewSupabaseAdmin(testSupabaseURL, testSecretKey, "sb_publishable_x", http.DefaultClient); err != nil {
 		t.Errorf("a secret key: %v", err)
 	}
 }
@@ -65,7 +68,7 @@ func newSupabaseStub(t *testing.T, stub *supabaseStub) *SupabaseAdmin {
 		_, _ = io.WriteString(w, stub.body)
 	}))
 	t.Cleanup(srv.Close)
-	a, err := NewSupabaseAdmin(srv.URL, testSecretKey, srv.Client())
+	a, err := NewSupabaseAdmin(srv.URL, testSecretKey, testPublishableKey, srv.Client())
 	if err != nil {
 		t.Fatalf("NewSupabaseAdmin: %v", err)
 	}
@@ -122,7 +125,7 @@ func TestDeleteIdentityGivesUp(t *testing.T) {
 	})
 	t.Run("when Supabase can't be reached", func(t *testing.T) {
 		srv := httptest.NewTLSServer(http.NotFoundHandler())
-		a, err := NewSupabaseAdmin(srv.URL, testSecretKey, srv.Client())
+		a, err := NewSupabaseAdmin(srv.URL, testSecretKey, testPublishableKey, srv.Client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,4 +143,56 @@ func TestDeleteIdentityGivesUp(t *testing.T) {
 			t.Errorf("err = %v after %d calls, want an error and none", err, stub.calls)
 		}
 	})
+}
+
+func TestIdentityExists(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		exists bool
+		ok     bool
+	}{
+		{"the login exists: 200", 200, `{"id":"11111111-1111-1111-1111-111111111111"}`, true, true},
+		{"deleted: 403 user_not_found", 403, `{"code":403,"error_code":"user_not_found","msg":"User from sub claim in JWT does not exist"}`, false, true},
+		{"its session ended: 403 session_not_found", 403, `{"code":403,"error_code":"session_not_found"}`, false, true},
+		{"the token refused: 401", 401, `{"code":401,"error_code":"bad_jwt"}`, false, true},
+		{"Supabase failing", 500, `{"code":500}`, false, false},
+		{"an answer we don't know", 404, `{}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &supabaseStub{status: tc.status, body: tc.body}
+			exists, err := newSupabaseStub(t, stub).IdentityExists(t.Context(), "the-callers-token")
+			if exists != tc.exists || (err == nil) != tc.ok {
+				t.Fatalf("got %v, %v; want %v, ok = %v", exists, err, tc.exists, tc.ok)
+			}
+			if stub.calls != 1 || stub.method != http.MethodGet || stub.path != "/auth/v1/user" {
+				t.Errorf("sent %d × %s %s, want one GET /auth/v1/user", stub.calls, stub.method, stub.path)
+			}
+			// About oneself: the caller's token, and the publishable key,
+			// never the secret one.
+			if stub.apikey != testPublishableKey || stub.authorization != "Bearer the-callers-token" {
+				t.Errorf("apikey %q, Authorization %q; want the publishable key and the caller's token", stub.apikey, stub.authorization)
+			}
+			if err != nil && strings.Contains(err.Error(), testSecretKey) {
+				t.Errorf("the error repeats the key: %v", err)
+			}
+		})
+	}
+}
+
+func TestIdentityExistsGivesUp(t *testing.T) {
+	stub := &supabaseStub{wait: true}
+	a := newSupabaseStub(t, stub)
+	a.checkTimeout = 50 * time.Millisecond
+	start := time.Now()
+	if exists, err := a.IdentityExists(context.Background(), "t"); exists || err == nil {
+		t.Fatalf("got %v, %v from a Supabase that never answers; want false and an error", exists, err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("gave up after %v, want about 50ms", d)
+	}
+	if identityCheckTimeout >= dbTimeout {
+		t.Errorf("identityCheckTimeout %v must be shorter than dbTimeout %v, so the rollback has time", identityCheckTimeout, dbTimeout)
+	}
 }

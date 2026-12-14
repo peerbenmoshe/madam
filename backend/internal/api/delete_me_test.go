@@ -25,6 +25,12 @@ type recordingIdentities struct {
 	rowWasThere []bool
 }
 
+// Every login exists: the deletion tests create their users through the
+// API.
+func (r *recordingIdentities) IdentityExists(context.Context, string) (bool, error) {
+	return true, nil
+}
+
 func (r *recordingIdentities) DeleteIdentity(_ context.Context, id pgtype.UUID) error {
 	r.ids = append(r.ids, id)
 	if r.store != nil {

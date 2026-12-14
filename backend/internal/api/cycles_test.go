@@ -87,14 +87,14 @@ func TestCyclesFor(t *testing.T) {
 }
 
 func TestCyclesNeedAToken(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	if got := decodeAPIError(t, getCycles(t, router, ""), http.StatusUnauthorized); got.Code != codeUnauthorized {
 		t.Errorf("code = %q, want %q", got.Code, codeUnauthorized)
 	}
 }
 
 func TestCyclesHideDatabaseErrors(t *testing.T) {
-	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, liveIdentities, testConfig, fakeFrontend, fixedClock)
 	rec := getCycles(t, router, "")
 	if got := decodeAPIError(t, rec, http.StatusInternalServerError); got.Code != codeInternal {
 		t.Errorf("code = %q, want %q", got.Code, codeInternal)

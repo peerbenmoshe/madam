@@ -1656,6 +1656,24 @@ What follows:
 - A deleted user's page can't refresh its session, so it is signed out
   within the hour at most.
 
+*As built: the check on row creation* (PR 9). `EnsureUser` is `:execrows`;
+`ensureUser` (`internal/api/me.go`) asks only when it returns 1, from GET
+`/api/me` and POST `/api/onboarding`, the two routes that create a row.
+`SupabaseAdmin.IdentityExists` sends the caller's token with the
+publishable key, never the secret one. 200 is yes; any 401 or 403 is no
+(the spike's reason above); anything else, or nothing within 3 s, is an
+error. No rolls the transaction back and answers 401; an error answers 503
+`auth_unavailable`. The 3 s (`identityCheckTimeout`) is shorter than the
+transaction's 5 s on purpose: if Supabase hung until the database's
+deadline, the rollback would fail too, and pgx would report its error in
+place of ours, a 500. A test holds the two in that order. Twelve
+mutations, each compiling and failing a named test. For real (this image,
+madam-dev's Auth): a new user's first `GET /api/me` asked Supabase and got
+its row; after `DELETE /api/me`, the same token got 401 from `GET /api/me`
+and from `POST /api/onboarding`, and its rows stayed 0 in all four tables.
+`make browser-check`: 13 of 13, the real passes included, each of which
+creates the test account's row again.
+
 *As built: `DELETE /api/me`* (PR 8). `api.SupabaseAdmin` holds the key and
 makes the one request; `api.Identities` is its interface, so the handler's
 tests use a fake. The whole request has 8 s (`deleteMeTimeout`): the

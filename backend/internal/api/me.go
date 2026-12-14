@@ -36,13 +36,69 @@ type meResponse struct {
 	OnboardedAt *time.Time `json:"onboarded_at"`
 }
 
+// errIdentityGone: the token is valid, but Supabase has no such login any
+// more. errIdentityUnknown: Supabase couldn't say.
+var (
+	errIdentityGone    = errors.New("the token's login no longer exists")
+	errIdentityUnknown = errors.New("could not ask Supabase whether the token's login exists")
+)
+
+// ensureUser creates the request's own users row if it has none. A row it
+// creates is checked first (docs/tech-stack.md §4): a token outlives its
+// login by up to an hour, and a deleted account's other phone must not
+// create the account again. When Supabase says the login is gone, the
+// error is errIdentityGone and the caller's transaction rolls back. An
+// existing row is never checked, so this costs one request per account.
+func ensureUser(ctx context.Context, q *db.Queries, id pgtype.UUID, identities Identities, r *http.Request) error {
+	created, err := q.EnsureUser(ctx, id)
+	if err != nil {
+		return fmt.Errorf("ensure the user's row: %w", err)
+	}
+	if created == 0 {
+		return nil
+	}
+	token, err := bearerToken(r)
+	if err != nil {
+		// RequireUser read this same header: our bug if it fails here.
+		return fmt.Errorf("ensure the user's row: %w", err)
+	}
+	exists, err := identities.IdentityExists(ctx, token)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errIdentityUnknown, err)
+	}
+	if !exists {
+		return errIdentityGone
+	}
+	return nil
+}
+
+// writeIdentityFailure answers ensureUser's two refusals, and reports
+// whether err was one. A login that is gone is a 401, as a token we refuse
+// is, and the page signs out. A Supabase that can't say is a 503, as a
+// token we can't check is.
+func writeIdentityFailure(ctx context.Context, w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, errIdentityGone):
+		slog.InfoContext(ctx, "request not authenticated", "err", err)
+		writeError(ctx, w, http.StatusUnauthorized,
+			apiError{Code: codeUnauthorized, Message: "a valid access token is required"})
+		return true
+	case errors.Is(err, errIdentityUnknown):
+		slog.WarnContext(ctx, "request could not be authenticated", "err", err)
+		writeError(ctx, w, http.StatusServiceUnavailable,
+			apiError{Code: codeAuthUnavailable, Message: "the token could not be checked; try again"})
+		return true
+	}
+	return false
+}
+
 // handleMe answers GET /api/me with the requesting user's own row, creating
 // it first if this is the account's first request (docs/tech-stack.md §4).
 // Supabase Auth holds the identity; this row is where our data hangs from.
 //
 // The id comes from the verified token and nowhere else: nothing in the
 // request can name another user.
-func handleMe(store UserStore) http.HandlerFunc {
+func handleMe(store UserStore, identities Identities) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
 		defer cancel()
@@ -57,8 +113,8 @@ func handleMe(store UserStore) http.HandlerFunc {
 
 		var user db.User
 		err := store.InUserTx(ctx, id, func(q *db.Queries) error {
-			if err := q.EnsureUser(ctx, id); err != nil {
-				return fmt.Errorf("ensure the user's row: %w", err)
+			if err := ensureUser(ctx, q, id, identities, r); err != nil {
+				return err
 			}
 			var err error
 			if user, err = q.GetUser(ctx, id); err != nil {
@@ -66,6 +122,9 @@ func handleMe(store UserStore) http.HandlerFunc {
 			}
 			return nil
 		})
+		if writeIdentityFailure(ctx, w, err) {
+			return
+		}
 		if err != nil {
 			// The cause goes to the log only.
 			slog.ErrorContext(ctx, "me: database", "err", err)

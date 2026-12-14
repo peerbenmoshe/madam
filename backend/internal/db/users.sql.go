@@ -66,19 +66,24 @@ func (q *Queries) DeleteUser(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
-const ensureUser = `-- name: EnsureUser :exec
+const ensureUser = `-- name: EnsureUser :execrows
 INSERT INTO users (id) VALUES ($1)
 ON CONFLICT (id) DO NOTHING
 `
 
 // EnsureUser adds the request's own users row unless it already exists, so
 // it is safe to run on every GET /api/me (docs/tech-stack.md §4): the first
-// authenticated request creates the row, and later ones change nothing. Run
-// it through Store.InUserTx: the policy's WITH CHECK refuses any id but the
-// request's.
-func (q *Queries) EnsureUser(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, ensureUser, id)
-	return err
+// authenticated request creates the row, and later ones change nothing. It
+// returns 1 when it created the row, so the handler can ask Supabase whether
+// the login still exists before committing (Slice 9: a deleted account's
+// token must not create it again). Run it through Store.InUserTx: the
+// policy's WITH CHECK refuses any id but the request's.
+func (q *Queries) EnsureUser(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, ensureUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getUser = `-- name: GetUser :one
