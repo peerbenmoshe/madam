@@ -1662,6 +1662,13 @@ What follows:
   `local` session **before** it sends the request, and counts a 401, 403
   or 404 answer as logged out. So the page is logged out whatever
   Supabase says; the call throws only if the browser's storage refuses.
+  The same holds for the ordinary Log out with no connection at all: the
+  request fails after the session is gone, so she lands on Log in and the
+  "offline" line never gets a screen to show on. `settings.mjs` checks it
+  by failing `/logout`; with `scope: "global"` (session removed only after
+  the request succeeds) that check fails, so it tells the two apart. This
+  corrects `lib/useLogOut.ts`'s old comment, written before the library
+  was read, which said offline she stays logged in.
 
 *As built: the check on row creation* (PR 9). `EnsureUser` is `:execrows`;
 `ensureUser` (`internal/api/me.go`) asks only when it returns 1, from GET

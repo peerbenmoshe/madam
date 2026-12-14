@@ -116,6 +116,8 @@ let rows = [{ from: null, time: "07:00" }];
 const periods = () => rows.map((r, i) => ({ from: r.from, to: i + 1 < rows.length ? addDays(rows[i + 1].from, -1) : null, time: r.time }));
 // A whole reply in place of what the server would answer, once.
 let patchReply = null, timesReply = null, postReply = null, deleteReply = null, deleteMeReply = null;
+// Supabase's /logout goes to madam-dev as it is, unless this says "offline" (once).
+let logoutReply = null;
 let patchDelay = 0;
 const sent = []; // every request: { method, path, body }
 const sentOf = (method, path) => sent.filter((r) => r.method === method && r.path === path);
@@ -131,7 +133,11 @@ ws.addEventListener("message", (m) => {
   const body = request.postData ? JSON.parse(request.postData) : undefined;
   sent.push({ method: request.method, path: url.pathname, body });
   let reply;
-  if (url.pathname === "/api/me" && request.method === "PATCH") {
+  if (url.pathname.endsWith("/auth/v1/logout")) {
+    if (logoutReply !== "offline") return void S("Fetch.continueRequest", { requestId });
+    logoutReply = null;
+    reply = "offline";
+  } else if (url.pathname === "/api/me" && request.method === "PATCH") {
     if (patchReply) { reply = patchReply; patchReply = null; }
     else { me = { ...me, temperature_unit: body.temperature_unit }; reply = { status: 200, delay: patchDelay, body: me }; }
   } else if (url.pathname === "/api/me" && request.method === "DELETE") {
@@ -159,7 +165,7 @@ ws.addEventListener("message", (m) => {
     responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Cache-Control", value: "no-store" }],
     body: Buffer.from(reply.body === null ? "" : JSON.stringify(reply.body)).toString("base64") }), reply.delay ?? 0);
 });
-await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/days*" }, { urlPattern: "*/api/measurement-times*" }] });
+await S("Fetch.enable", { patterns: [{ urlPattern: "*/api/me" }, { urlPattern: "*/api/days*" }, { urlPattern: "*/api/measurement-times*" }, { urlPattern: "*/auth/v1/logout*" }] });
 
 const fakeSession = { access_token: "eyJhbGciOiJFUzI1NiIsImtpZCI6IngifQ.eyJzdWIiOiJ4In0.AAAA", refresh_token: "made-up", token_type: "bearer",
   expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -339,6 +345,18 @@ try {
   await openSettings();
   await click("Log out");
   check("Log out returns to Log in", await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after log out"), await h1());
+  // Offline, auth-js 2.120.0 forgets the session before it tells Supabase,
+  // so she is logged out here anyway (lib/useLogOut.ts).
+  await js(`localStorage.setItem("madam.auth", ${q(JSON.stringify(fakeSession))})`);
+  await openSettings();
+  const logouts = () => sent.filter((r) => r.path.endsWith("/auth/v1/logout")).length;
+  const logoutsBefore = logouts();
+  logoutReply = "offline";
+  await click("Log out");
+  check("Log out with no connection still returns to Log in, the session forgotten",
+    (await waitFor(`document.querySelector("h1")?.textContent === "Log in"`, "Log in after an offline log out"))
+      && (await js(`localStorage.getItem("madam.auth")`)) === null && logouts() === logoutsBefore + 1 && logoutReply === null,
+    `${await h1()} ${logouts() - logoutsBefore}`);
 
   // ---- Delete account ----
   await js(`localStorage.setItem("madam.auth", ${q(JSON.stringify(fakeSession))})`);
