@@ -53,3 +53,16 @@ WHERE id = sqlc.arg(id);
 UPDATE users
 SET temperature_unit = sqlc.arg(temperature_unit)
 WHERE id = sqlc.arg(id);
+
+-- name: LockUser :one
+-- LockUser locks the user's own row until the transaction ends, and
+-- returns its id (pgx.ErrNoRows when she has no row). A measurement-time
+-- change or undo takes it before reading her periods, so a second request
+-- at once waits, then reads the first one's row (docs/tech-stack.md §3).
+-- FOR UPDATE needs the UPDATE privilege, which madam_app has on users. Run
+-- it through Store.InUserTx: Row Level Security hides, and so never
+-- locks, any other user's row.
+SELECT id
+FROM users
+WHERE id = sqlc.arg(id)
+FOR UPDATE;

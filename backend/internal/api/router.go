@@ -79,6 +79,12 @@ func newRouter(db Pinger, users UserStore, auth Authenticator, signUpHook http.H
 			r.Get("/days/{date}", handleGetDay(users, now))
 			r.Put("/days/{date}", handlePutDay(users, now))
 			r.Delete("/days/{date}/entry", handleDeleteEntry(users, now))
+			// The fixed measurement time: its history, a change, and
+			// undo of the latest change, named by its first date
+			// (measurement_times.go).
+			r.Get("/measurement-times", handleGetMeasurementTimes(users))
+			r.Post("/measurement-times", handlePostMeasurementTime(users, now))
+			r.Delete("/measurement-times/{from}", handleDeleteMeasurementTime(users))
 		})
 	})
 

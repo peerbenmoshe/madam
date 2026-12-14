@@ -191,6 +191,19 @@ else
 	fail "PATCH /api/me without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}} with no-store; got $status '$(head -c 120 "$tmp/body")'"
 fi
 
+# The measurement-time routes (Slice 9), refused before the body or the
+# path's date is read, so this changes nothing.
+for route in "GET /api/measurement-times" "POST /api/measurement-times" "DELETE /api/measurement-times/2026-04-01"; do
+	method=${route%% *}
+	path=${route#* }
+	status=$(fetch "$path" -X "$method" -H 'Content-Type: application/json' --data '{"last_date":"2026-11-06","time":"06:30"}')
+	if [ "$status" = 401 ] && is_api_error unauthorized && [ "$(header Cache-Control)" = no-store ]; then
+		pass "$route without a token: 401 as a JSON error, no-store"
+	else
+		fail "$route without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}} with no-store; got $status '$(head -c 120 "$tmp/body")'"
+	fi
+done
+
 # An unknown API path answers in the same shape.
 status=$(fetch /api/nope)
 if [ "$status" = 404 ] && is_api_error not_found; then
