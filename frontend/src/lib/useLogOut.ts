@@ -20,7 +20,11 @@ export function useLogOut(): {
     try {
       const auth = await authClient();
       // "local": this browser only. Her other devices stay logged in.
-      // Supabase is told first, so offline it fails and she stays logged in.
+      // auth-js 2.120.0 forgets the session here first and tells Supabase
+      // after, so with no connection she is still logged out on this
+      // device: the page moves to Log in, and the error that follows comes
+      // too late to show (settings.mjs checks it). Only the refresh token
+      // stays valid on Supabase, and this browser no longer holds it.
       const { error } = await auth.signOut({ scope: "local" });
       if (error) {
         setProblem(OFFLINE);
