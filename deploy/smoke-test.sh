@@ -200,11 +200,19 @@ else
 fi
 
 # The measurement-time routes (Slice 9), refused before the body or the
-# path's date is read, so this changes nothing.
+# path's date is read, so this changes nothing. Only POST has a body: Cloud
+# Run's front end resets an HTTP/2 GET that carries one (curl error 92,
+# status 000), which no client of ours sends, and which a local server
+# answers.
 for route in "GET /api/measurement-times" "POST /api/measurement-times" "DELETE /api/measurement-times/2026-04-01"; do
 	method=${route%% *}
 	path=${route#* }
-	status=$(fetch "$path" -X "$method" -H 'Content-Type: application/json' --data '{"last_date":"2026-11-06","time":"06:30"}')
+	if [ "$method" = POST ]; then
+		set -- -H 'Content-Type: application/json' --data '{"last_date":"2026-11-06","time":"06:30"}'
+	else
+		set --
+	fi
+	status=$(fetch "$path" -X "$method" "$@")
 	if [ "$status" = 401 ] && is_api_error unauthorized && [ "$(header Cache-Control)" = no-store ]; then
 		pass "$route without a token: 401 as a JSON error, no-store"
 	else
