@@ -1098,6 +1098,31 @@ caller's own rows too (CLAUDE.md, the Slice 5 lesson):
 - A's deletion leaves B's rows in every table, and B's identity.
 - As `madam_app` with B's id set, each new query reaches none of A's rows.
 
+*As built (PRs #120 and #121):* as decided.
+- **The routes** answer as the tables above say.
+  `TestMeasurementTimeChangesWaitForEachOther` holds `LockUser` in one
+  transaction and shows that a second change waits, then is refused
+  against the first one's row. Nine mutations, each compiling and each
+  failing a named test: the query's `user_id` filter, its "no later row"
+  and `-infinity` clauses, the lock, each error's mapping, the 201, the
+  date check. Two can't be shown as `madam_app` and stay as fences: the
+  subquery's own `user_id` filter (RLS already hides B's rows from it),
+  and the `removed != 1` guard (reachable only if `fam` and the query
+  disagree).
+- **`PATCH /api/me`** answers 400 for an unknown field, another user's id
+  included, and 409 `not_onboarded` without creating a row. AC-28 at the
+  API: 97.91 °F comes back as 9791 °F and is stored as 36617; back in °C
+  it reads 3662. Five mutations, each failing a named test. The day's
+  answers gained `unit`, so the full `make browser-check` ran.
+- **Production's front end differs from the image:** after #124 the smoke
+  test, run against production, failed on `GET /api/measurement-times`
+  with curl error 92: Cloud Run's front end resets an HTTP/2 GET that
+  carries a body, and the loop sent `--data` with every method. Locally
+  and in CI there is no front end, so it passed there. Only POST sends a
+  body now (#125).
+- **Not measured:** the new routes' timings, locally or on production.
+  Each is one transaction of two to four short queries.
+
 ## 4. Auth: Supabase Auth
 
 ### The pattern (identical whichever provider is used)

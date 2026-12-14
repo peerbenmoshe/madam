@@ -509,6 +509,18 @@ Still open from Slice 5:
 - GET `/api/days/{date}` on production: six queries through the pooler.
   Locally the median is 8.6–11.9 ms (`docs/tech-stack.md` §3).
 
+Answered in Slice 9 (`docs/tech-stack.md` §3, §4, §8): AC-9 and AC-27
+to AC-29, staged and against the real server; AC-29 end to end on a
+throwaway account (`delete-real.sh`); AC-16 for every new route; the admin
+API's answers (a deleted user's token gets 403, not 401); auth-js logs
+out locally before it asks Supabase, offline too.
+
+Still open from Slice 9:
+- The new routes' timings, locally and on production: not measured.
+- Settings, the day screen in °F and Delete account on a real phone.
+- Whether Supabase's logs or backups keep anything of a deleted account
+  (`docs/build-order.md` §5, the legal check).
+
 Still open from Slice 8:
 - The Cycles screen on a real phone, Android or iPhone.
 

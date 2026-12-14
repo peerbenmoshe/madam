@@ -410,6 +410,13 @@ as it was written.
   the same row lock as a change (`tech-stack.md` §3), and the query deletes
   only a row with no later one (`AND NOT EXISTS (… valid_from > $from)`), so
   even a handler bug can't open a gap in the middle.
+
+*As built (Slice 9, PR #119):* as planned, alone in its PR, and applied on
+production by Pe'er with `make migrate-prod` before the undo route merged
+(#120). With the grant revoked, `TestSchemaChecklist` fails; the Down
+leaves `DELETE` refused and the Up allows it. `make migrate-prod` first
+refused to run: `git status` listed `.claude/worktrees/`, an old Claude
+Code checkout, so that folder is now ignored (#123).
 - **The `-infinity` row can't be deleted through the app:** the query
   names a finite date, and `'-infinity'` is never one (§9.2 of
   `fam-rules.md`). The query also says `valid_from <> '-infinity'`, as a

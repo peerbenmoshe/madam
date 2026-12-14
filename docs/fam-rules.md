@@ -283,6 +283,14 @@ period i:  from = valid_from(i)  (none for -infinity)
            to   = valid_from(i+1) − 1 day  (none for the latest)
 ```
 
+*As built (Slice 9, PR #118):* `Schedule.Change`, `Schedule.CheckUndo`
+and `Schedule.Periods`, tests first (§12.8, plus two changes, the same
+time as an earlier period, and a change starting tomorrow). Twelve
+mutations, each compiling and failing named tests. One found a gap
+before the PR: reading the *first* change as the current one passed
+every vector, because each had one change, so a two-change case was
+added.
+
 ---
 
 ## 5. Cycles
