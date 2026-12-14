@@ -191,6 +191,14 @@ else
 	fail "PATCH /api/me without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}} with no-store; got $status '$(head -c 120 "$tmp/body")'"
 fi
 
+# Deleting the account (Slice 9), refused before anything is deleted.
+status=$(fetch /api/me -X DELETE)
+if [ "$status" = 401 ] && is_api_error unauthorized && [ "$(header Cache-Control)" = no-store ]; then
+	pass "DELETE /api/me without a token: 401 as a JSON error, no-store"
+else
+	fail "DELETE /api/me without a token: want 401 {\"error\":{\"code\":\"unauthorized\",…}} with no-store; got $status '$(head -c 120 "$tmp/body")'"
+fi
+
 # The measurement-time routes (Slice 9), refused before the body or the
 # path's date is read, so this changes nothing.
 for route in "GET /api/measurement-times" "POST /api/measurement-times" "DELETE /api/measurement-times/2026-04-01"; do

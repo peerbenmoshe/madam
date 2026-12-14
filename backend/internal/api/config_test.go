@@ -10,7 +10,7 @@ import (
 
 func TestConfigEndpoint(t *testing.T) {
 	// No token: the page asks before anyone is signed in.
-	router := NewRouter(fakeDB{}, nil, noAuth, noHook, testConfig, fakeFrontend)
+	router := NewRouter(fakeDB{}, nil, noAuth, noHook, noIdentities, testConfig, fakeFrontend)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 
@@ -42,7 +42,7 @@ func TestConfigEndpoint(t *testing.T) {
 // The browser may talk to this project's Supabase and to nothing else, and
 // may load nothing from it.
 func TestCSPNamesTheSupabaseProject(t *testing.T) {
-	router := NewRouter(fakeDB{}, nil, noAuth, noHook, testConfig, fakeFrontend)
+	router := NewRouter(fakeDB{}, nil, noAuth, noHook, noIdentities, testConfig, fakeFrontend)
 	for _, path := range []string{"/", "/api/health", "/api/config", "/api/nope"} {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

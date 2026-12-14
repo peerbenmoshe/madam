@@ -214,7 +214,7 @@ func TestPutDayRefuses(t *testing.T) {
 		{"an unusual temperature and notes too long", entryBody(celsius("3420") + `,"notes":"` + strings.Repeat("a", 2001) + `"`), 422, codeTooLong, fieldNotes},
 		{"an unusual temperature and a question that doesn't exist", entryBody(celsius("3420"), "sure"), 422, codeInvalidValue, fieldConfirmed},
 	}
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := sendDay(t, router, http.MethodPut, "/api/days/"+dayToday, "", tc.body, nil)
@@ -255,7 +255,7 @@ func TestDayRefusesItsDate(t *testing.T) {
 		{"the day before the floor (FD7)", "1999-12-31", codeDateTooEarly},
 		{"year 0002", "0002-11-14", codeDateTooEarly},
 	}
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, tc := range tests {
 		for _, request := range []struct{ method, body string }{
 			{http.MethodGet, ""},
@@ -280,7 +280,7 @@ func TestDayRefusesItsDate(t *testing.T) {
 // A body must say it is JSON, and must be small; and only the methods that
 // exist are answered.
 func TestPutDayRefusesTheWrongKindOfBody(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 	good := entryBody(celsius("3662"))
 
 	for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded"} {
@@ -327,7 +327,7 @@ func TestPutDayRefusesTheWrongKindOfBody(t *testing.T) {
 		// Through the router, so the cap itself is what lets it in. The
 		// store fails, which is fine: a 500 means it got past the cap and
 		// every rule, and a 413 or a 422 means it didn't.
-		failing := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+		failing := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 		rec := sendDay(t, failing, http.MethodPut, "/api/days/"+dayToday, "", largest, nil)
 		if rec.Code != http.StatusInternalServerError {
 			t.Errorf("status = %d, body %s; want it to reach the (failing) database", rec.Code, rec.Body.String())
@@ -368,7 +368,7 @@ func TestPutDayRefusesTheWrongKindOfBody(t *testing.T) {
 }
 
 func TestDayNeedsAToken(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, request := range []struct{ method, body string }{
 		{http.MethodGet, ""},
 		{http.MethodPut, entryBody(celsius("3662"))},
@@ -381,7 +381,7 @@ func TestDayNeedsAToken(t *testing.T) {
 }
 
 func TestDayHidesDatabaseErrors(t *testing.T) {
-	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 	for _, request := range []struct{ method, body string }{
 		{http.MethodGet, ""},
 		{http.MethodPut, entryBody(celsius("3662"))},
@@ -944,7 +944,7 @@ func TestDayIsolation(t *testing.T) {
 // TestDeleteEntryRefuses: the refusals of DELETE, none of which reaches the
 // database. It needs no database.
 func TestDeleteEntryRefuses(t *testing.T) {
-	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+	router := newRouter(fakeDB{}, untouchedStore{t}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 
 	// The same rule for the date in the path as GET and PUT.
 	for _, tc := range []struct{ name, date, wantCode string }{
@@ -990,7 +990,7 @@ func TestDeleteEntryRefuses(t *testing.T) {
 	})
 
 	t.Run("no token", func(t *testing.T) {
-		unsigned := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, testConfig, fakeFrontend, fixedClock)
+		unsigned := newRouter(fakeDB{}, untouchedStore{t}, noAuth, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 		rec := sendDay(t, unsigned, http.MethodDelete, "/api/days/"+dayToday+"/entry", "", "", nil)
 		if got := decodeAPIError(t, rec, http.StatusUnauthorized); got.Code != codeUnauthorized {
 			t.Errorf("code = %q, want %q", got.Code, codeUnauthorized)
@@ -998,7 +998,7 @@ func TestDeleteEntryRefuses(t *testing.T) {
 	})
 
 	t.Run("a database failure is hidden", func(t *testing.T) {
-		failing := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, testConfig, fakeFrontend, fixedClock)
+		failing := newRouter(fakeDB{}, failingStore{}, stubAuthenticator{id: stubUserID}, noHook, noIdentities, testConfig, fakeFrontend, fixedClock)
 		rec := sendDay(t, failing, http.MethodDelete, "/api/days/"+dayToday+"/entry", "", "", nil)
 		if got := decodeAPIError(t, rec, http.StatusInternalServerError); got.Code != codeInternal {
 			t.Errorf("code = %q, want %q", got.Code, codeInternal)

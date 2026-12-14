@@ -175,3 +175,57 @@ func writeJSON(ctx context.Context, w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
+
+// deleteMeTimeout bounds all of DELETE /api/me: the database (dbTimeout)
+// and Supabase (identityTimeout) together, under the server's 10 s write
+// timeout, so a slow Supabase is our 502, not a cut connection.
+const deleteMeTimeout = 8 * time.Second
+
+// handleDeleteMe answers DELETE /api/me: it deletes the account, in the
+// order docs/tech-stack.md §4 decides.
+//
+//  1. Her users row, in its own transaction, committed. The cascade takes
+//     every row of hers in every table (docs/data-model.md §8.8). If this
+//     fails nothing was deleted: 500.
+//  2. Her identity at Supabase. If this fails her data is gone and her
+//     login isn't: 502 identity_not_deleted. The same request again
+//     deletes no row, which is fine, and then the identity.
+//  3. 204.
+//
+// The other order could leave health data with no login to delete it
+// with. The id is the verified token's: a request can only delete itself.
+func handleDeleteMe(store UserStore, identities Identities) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), deleteMeTimeout)
+		defer cancel()
+		id, ok := UserID(ctx)
+		if !ok {
+			// The route was mounted without RequireUser: our bug.
+			slog.ErrorContext(ctx, "me delete: no user id in the request's context")
+			writeInternalError(ctx, w)
+			return
+		}
+
+		dbCtx, dbCancel := context.WithTimeout(ctx, dbTimeout)
+		err := store.InUserTx(dbCtx, id, func(q *db.Queries) error {
+			if err := q.DeleteUser(dbCtx, id); err != nil {
+				return fmt.Errorf("delete the user's row: %w", err)
+			}
+			return nil
+		})
+		dbCancel()
+		if err != nil {
+			slog.ErrorContext(ctx, "me delete: database", "err", err)
+			writeInternalError(ctx, w)
+			return
+		}
+
+		if err := identities.DeleteIdentity(ctx, id); err != nil {
+			slog.ErrorContext(ctx, "me delete: identity", "err", err)
+			writeError(ctx, w, http.StatusBadGateway, apiError{Code: codeIdentityNotDeleted,
+				Message: "the account's data was deleted, but its login wasn't; send the same request again"})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

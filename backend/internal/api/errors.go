@@ -40,6 +40,10 @@ const (
 	codeNotFound        = "not_found"
 	codeInternal        = "internal"
 	codeAuthUnavailable = "auth_unavailable"
+	// DELETE /api/me erased her data, but Supabase didn't delete her
+	// login: 502. The same request again finishes it (docs/tech-stack.md
+	// §4).
+	codeIdentityNotDeleted = "identity_not_deleted"
 
 	// A request body (request.go).
 	codeBadRequest           = "bad_request"

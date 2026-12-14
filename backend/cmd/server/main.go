@@ -85,6 +85,19 @@ func run() error {
 		return fmt.Errorf("sign-up hook (AUTH_HOOK_SECRET, INVITE_CODE): %w", err)
 	}
 
+	// Supabase's secret key, for one request: deleting the caller's own
+	// login when she deletes her account (docs/tech-stack.md §4). Without
+	// it every deletion would stop halfway, so the server doesn't start.
+	// It is never logged and never served.
+	secretKey := os.Getenv("SUPABASE_SECRET_KEY")
+	if secretKey == "" {
+		return errors.New("SUPABASE_SECRET_KEY is not set")
+	}
+	identities, err := api.NewSupabaseAdmin(supabaseURL, secretKey, &http.Client{Timeout: 10 * time.Second})
+	if err != nil {
+		return fmt.Errorf("SUPABASE_SECRET_KEY: %w", err)
+	}
+
 	// The frontend is embedded at compile time (internal/web). A binary built
 	// before `make frontend` still serves the API, and answers pages with 503.
 	assets := web.Assets()
@@ -95,7 +108,7 @@ func run() error {
 	store := db.NewStore(pool)
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           api.NewRouter(store, store, verifier, signUpHook, publicConfig, web.Handler(assets)),
+		Handler:           api.NewRouter(store, store, verifier, signUpHook, identities, publicConfig, web.Handler(assets)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

@@ -60,7 +60,7 @@ func TestAPIErrorsShareOneShape(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			router := NewRouter(fakeDB{}, tc.users, tc.auth, noHook, testConfig, fakeFrontend)
+			router := NewRouter(fakeDB{}, tc.users, tc.auth, noHook, noIdentities, testConfig, fakeFrontend)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
 
