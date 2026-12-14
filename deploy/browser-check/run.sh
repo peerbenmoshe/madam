@@ -43,16 +43,26 @@ done
 # needed, so it can also run alone. cycle-real.mjs, stats-real.mjs and
 # settings-real.mjs each need an account with no rows at all, so they run
 # only when named, as `make browser-check` does after deleting them a
-# second, a third and a fourth time.
-for script in onboarding-real.mjs day-real.mjs graph-real.mjs cycle-real.mjs stats-real.mjs settings-real.mjs; do
+# second, a third and a fourth time. delete-real.mjs deletes the account
+# it logs in as, so it gets a throwaway's address and password instead,
+# from delete-real.sh, which `make browser-check` runs last; it also gets
+# the test account's address, to refuse it.
+for script in onboarding-real.mjs day-real.mjs graph-real.mjs cycle-real.mjs stats-real.mjs settings-real.mjs delete-real.mjs; do
 	[ -z "$only" ] || [ "$only" = "$script" ] || continue
-	case $script in cycle-real.mjs | stats-real.mjs | settings-real.mjs) [ "$only" = "$script" ] || continue ;; esac
-	if [ -z "${MADAM_CHECK_EMAIL:-}" ] || [ -z "${MADAM_CHECK_PASSWORD:-}" ]; then
-		echo "=== $script: skipped (no test account in the environment; see \"The test account\" in README.md)"
+	case $script in cycle-real.mjs | stats-real.mjs | settings-real.mjs | delete-real.mjs) [ "$only" = "$script" ] || continue ;; esac
+	if [ "$script" = delete-real.mjs ]; then
+		account="${MADAM_DELETE_EMAIL:-}" secret="${MADAM_DELETE_PASSWORD:-}"
+		names=MADAM_DELETE_EMAIL:MADAM_DELETE_PASSWORD:MADAM_CHECK_EMAIL
+	else
+		account="${MADAM_CHECK_EMAIL:-}" secret="${MADAM_CHECK_PASSWORD:-}"
+		names=MADAM_CHECK_EMAIL:MADAM_CHECK_PASSWORD
+	fi
+	if [ -z "$account" ] || [ -z "$secret" ]; then
+		echo "=== $script: skipped (no account in the environment; see \"The test account\" in README.md)"
 		continue
 	fi
 	echo "=== $script"
-	out=$(cd "$work" && WSLENV="MADAM_CHECK_EMAIL:MADAM_CHECK_PASSWORD${WSLENV:+:$WSLENV}" \
+	out=$(cd "$work" && WSLENV="$names${WSLENV:+:$WSLENV}" \
 		cmd.exe /c "node $script . $base" 2>&1 | tr -d '\r')
 	printf '%s\n' "$out"
 	printf '%s\n' "$out" | grep -q "ALL CHECKS PASSED" || status=1

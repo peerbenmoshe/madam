@@ -285,8 +285,10 @@ psql-app:
 # stats-real.mjs: where her cycles begin depends on every row she has, so
 # each of those passes starts from none. A fourth delete comes before
 # settings-real.mjs: the app can't remove a time change, and AC-9 needs
-# onboarding's time alone to start from. Each runs even when an earlier
-# script failed, and any failure is the target's.
+# onboarding's time alone to start from. Last, delete-real.sh deletes a
+# throwaway account of its own for real, made with madam-dev's admin API
+# (the secret key) and never the test account. Each runs even when an
+# earlier script failed, and any failure is the target's.
 define delete_check_account
 if [ -n "$$MADAM_CHECK_USER_ID" ]; then \
 	  echo "DELETE FROM users WHERE id = :'id'::uuid;" | \
@@ -300,6 +302,7 @@ browser-check:
 	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" cycle-real.mjs || status=1; \
 	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" stats-real.mjs || status=1; \
 	{ $(delete_check_account); } && sh deploy/browser-check/run.sh "" settings-real.mjs || status=1; \
+	sh deploy/browser-check/delete-real.sh || status=1; \
 	exit $$status
 
 # Regenerates backend/internal/db from the migrations and the .sql queries.

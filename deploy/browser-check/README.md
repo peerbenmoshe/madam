@@ -22,6 +22,7 @@ across the screen, and a second tab stranded on "Choose a new password".
 | `graph-real.mjs` | The graph for real: the test account's fourteen days are cleared and saved through the API, and the graph draws the real server's answer (AC-3, AC-10, AC-13, AC-15). The popup shows the server's numbers, and a start saved through its "Show day" renumbers the graph on the way back, popup still open. It prints how long a 90-day `GET /api/days` takes. It onboards the account if needed, so it also runs alone |
 | `cycle-real.mjs` | Cycle view for real: the test account answers "I don't know", its entries and starts are saved through the API and the day screen, and the page walks through what the real `GET /api/cycles` answers (AC-18 to AC-23, AC-8's renumbering). It prints how long that takes. It needs an account with no rows, so it runs only with `make browser-check`, which deletes them once more before it |
 | `stats-real.mjs` | The Cycles screen for real: the test account answers "I don't know", its entries are saved through the API and its starts through the day screen, and the screen meets the real `GET /api/cycles` from the unknown-start cycle alone until a cycle completes (AC-12 to its end), then an earlier start renumbers the list and changes the statistics (AC-8). At each step the screen's numbers are the server's. Then a row and Back (AC-26). Needs an account with no rows, like `cycle-real.mjs`, so it runs only when named (Slice 8) |
+| `delete-real.sh` and `delete-real.mjs` | An account deleted for real (AC-29), on a throwaway made for the run: the shell makes an `@example.com` user with the admin API, gives it a start, an entry and a time change through our API, and counts its rows as the owner (`rows-of-user.sql`, every table with a `user_id` column, from the catalog); the page logs in, deletes it through Settings, lands on Log in with "Account deleted", the token it held gets 401 from `GET /api/me` and from onboarding, and its password no longer logs in; then the shell counts no row left, and the admin API answers 404. `make browser-check` runs it last (Slice 9) |
 | `settings-real.mjs` | Settings for real: the test account onboards at 07:00 and two readings are saved through the API; then, on the Settings screen, a change to 06:30 with last day 31 March (AC-9: 15 March adjusted against 07:00, 2 April against 06:30, by the server and on the day screen), AC-27's refusals on the form and from the server, a last day of 1 April, the earlier change's undo refused and the latest undone; then °F, 97.91 typed on the day screen and shown back on the day screen, the graph and the popup, and 36.62 °C back in °C (AC-28). Needs an account with no rows, so it runs only when named (Slice 9) |
 
 All of them also fail on any Content-Security-Policy violation.
@@ -108,6 +109,20 @@ The password reaches the script through the environment (`WSLENV`, which
 names the variables WSL hands to a Windows program). It is typed into the
 page and never printed, logged or put on a command line.
 
+### The throwaway account
+
+`delete-real.sh` deletes an account for real, so it never uses the test
+account. It makes its own on madam-dev each run, with the admin API and
+the secret key (`MADAM_DEV_SECRET_KEY`, which make reads from `.env`):
+`delete-check-<random>@example.com`, a random password of letters and
+digits, confirmed, so no email is sent. The key reaches curl on stdin, as
+a config line written by the shell's built-in `printf`, so it is never in
+a program's arguments. Only the throwaway's address and password reach
+Windows' Node, as `MADAM_DELETE_EMAIL` and `MADAM_DELETE_PASSWORD`;
+`delete-real.mjs` refuses any address that isn't `@example.com` or is the
+test account's. If anything fails halfway, a `trap` deletes the login and
+the local rows, and says so.
+
 ## What they need
 
 This setup is specific to the development machine: WSL, with **Chrome and
@@ -127,7 +142,10 @@ Almost nothing, and nothing lasting:
 - a few log-ins with a wrong password, and one reset request, for an
   address that has no account (`nobody-here@example.com`);
 - every sign-up and "send again" is answered by the script itself and
-  never reaches Supabase, so **no account is created and no email is sent**;
+  never reaches Supabase, so **no email is sent**;
+- `delete-real.sh` creates one throwaway `@example.com` user per run with
+  the admin API, and deletes it, through the screen or, on a failure, in
+  its `trap`;
 - `onboarding.mjs` sends one log-out for its made-up session, which
   Supabase refuses;
 - each real pass logs the test account in and out, once.
