@@ -18,6 +18,9 @@ export const HOME = "/";
 // The Cycles screen (docs/design-brief.md §6.4).
 export const CYCLES_PAGE = "/cycles";
 
+// The Settings screen (docs/design-brief.md §6.5).
+export const SETTINGS_PAGE = "/settings";
+
 // A day's own address: /day/2026-11-15.
 export function dayPath(date: string): string {
   return `/day/${date}`;

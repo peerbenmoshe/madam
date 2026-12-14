@@ -15,6 +15,8 @@ type Props<T extends string> = {
   options: readonly Choice<T>[];
   value: T;
   onChange: (value: T) => void;
+  // While true, no segment can be chosen: a save in flight (Settings).
+  disabled?: boolean;
 };
 
 export function SegmentedControl<T extends string>({
@@ -22,6 +24,7 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
 }: Props<T>) {
   // Radio buttons are grouped by a shared name, unique to this control.
   const name = useId();
@@ -39,7 +42,7 @@ export function SegmentedControl<T extends string>({
           // A segment is 36px tall, as designed. `after:` stretches its
           // tappable area 4px above and below, to the 44px of §8, without
           // changing how it looks.
-          className="has-checked:bg-accent has-focus-visible:outline-berry relative flex min-h-9 cursor-pointer items-center rounded-full px-[13px] text-sm leading-none font-medium tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 has-checked:font-bold has-checked:shadow-[inset_0_0_0_1.5px_var(--color-ink)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2"
+          className="has-checked:bg-accent has-focus-visible:outline-berry relative flex min-h-9 cursor-pointer has-disabled:cursor-default has-disabled:opacity-60 items-center rounded-full px-[13px] text-sm leading-none font-medium tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 has-checked:font-bold has-checked:shadow-[inset_0_0_0_1.5px_var(--color-ink)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2"
         >
           <input
             type="radio"
@@ -47,6 +50,7 @@ export function SegmentedControl<T extends string>({
             name={name}
             value={option.value}
             checked={option.value === value}
+            disabled={disabled}
             onChange={() => onChange(option.value)}
           />
           {option.label}

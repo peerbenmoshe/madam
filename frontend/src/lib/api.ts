@@ -4,6 +4,8 @@ import type { CycleList } from "./cyclePages.ts";
 import type { Day, DayBody } from "./dayText.ts";
 import type { GraphWindow, Range } from "./graph.ts";
 import type { OnboardingBody } from "./onboardingText.ts";
+import type { Periods, TimeChange } from "./settingsText.ts";
+import type { Unit } from "./temperature.ts";
 
 // Calls to our own API. Every one carries the signed-in user's token; the
 // server takes the user's identity from it and from nothing else.
@@ -15,7 +17,7 @@ export { ApiError };
 // signed in here, otherwise the server's status with its code and field.
 // A 204 has no body, and returns undefined.
 async function call<T>(
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ) {
@@ -100,4 +102,23 @@ export function fetchDays(window: GraphWindow): Promise<Range> {
 // /api/cycles): what Cycle view turns into pages (cyclePages.ts).
 export function fetchCycles(): Promise<CycleList> {
   return call<CycleList>("GET", "/api/cycles");
+}
+
+// Settings (docs/tech-stack.md §3, Slice 9).
+
+export function setUnit(unit: Unit): Promise<Me> {
+  return call<Me>("PATCH", "/api/me", { temperature_unit: unit });
+}
+
+export function fetchMeasurementTimes(): Promise<Periods> {
+  return call<Periods>("GET", "/api/measurement-times");
+}
+
+export function changeMeasurementTime(change: TimeChange): Promise<Periods> {
+  return call<Periods>("POST", "/api/measurement-times", change);
+}
+
+// Undoes the latest change, named by its first day.
+export function undoMeasurementTime(from: string): Promise<Periods> {
+  return call<Periods>("DELETE", `/api/measurement-times/${from}`);
 }

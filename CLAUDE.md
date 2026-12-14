@@ -379,8 +379,8 @@ hand-edit generated code.
   `frontend/src/lib/authText.ts` for the sign-in screens,
   `onboardingText.ts` for onboarding, `dayText.ts` for the day screen,
   `graphText.ts` for the graph, its legend and the day popup,
-  `cyclesText.ts` for the Cycles screen. Supabase's messages and our own API's
-  `message` are never shown. The browser checks look for these words, so
+  `cyclesText.ts` for the Cycles screen, `settingsText.ts` for Settings.
+  Supabase's messages and our own API's `message` are never shown. The browser checks look for these words, so
   changing one means changing it there too.
 - **On a Back the browser makes, React renders between `popstate`
   listeners.** Microtasks run between them, so a screen's own listener
