@@ -27,3 +27,8 @@ Thumbs.db
 
 # Screenshots from the browser checks (deploy/browser-check/run.sh).
 deploy/browser-check/screenshots/
+
+# Claude Code's worktrees: other checkouts of committed history. Listed as
+# untracked, they would make `make deploy` and `make migrate-prod` refuse
+# to run (both require a clean `git status`).
+.claude/worktrees/
