@@ -10,7 +10,7 @@
 //
 // So it proves what the page does, not that the page and the server
 // agree: that is graph-real.mjs. How the chart itself is drawn is
-// chart.mjs, on /design.
+// chart.mjs, over its own made-up days.
 //
 //   node graph.mjs <folder for screenshots> [BASE]
 import { spawn } from "node:child_process";
