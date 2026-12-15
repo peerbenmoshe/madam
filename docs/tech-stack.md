@@ -4735,6 +4735,42 @@ browser-check`, the real passes included, and the pictures are looked at.
 10. The slice's record.
 11. The CLAUDE.md trim.
 
+### As built in Slice 10: the history scan (15 December 2026)
+
+`deploy/scan-history.sh`, run on 15 December 2026, read **138 refs and
+306 commits** in 54 seconds. Only 129 of those commits are on `main`; the
+rest are in pull requests' refs and the spikes. With every PR's text,
+that came to 131,168 lines. (A run an hour earlier, with this slice's
+first PR still open, read 140 refs: an open PR adds a branch and a
+`refs/pull/N/merge`.) It found **no finding**:
+- **No real credential.** It flagged 12 candidates, and each one is made up:
+  - The two `whsec_` values are base64 for `local-hook-secret` (the
+    Makefile's local default) and `ci-hook-secret` (CI's smoke test).
+  - The two `sb_secret_` values are fixtures in `config_test.go` and
+    `identity_test.go`.
+  - The eight database URLs are the local container's `madam` and
+    `madam_app` passwords, and made-up `u:…@db.example.com` URLs in
+    `cmd/server/db_test.go`.
+- **No personal data.** No personal email address anywhere, and no
+  `r-*.png` ever committed.
+- **No JWT, private key, Google key or token, GitHub token or Supabase
+  access token.**
+- **GitHub's own secret scanning:** no alerts.
+
+How it reads, and why each part is there:
+- **Only added lines.** A deleted line was added by an earlier commit, so
+  the history is read once.
+- **It never prints a candidate in full.** A database URL keeps its user
+  and host, and its password shows only when it is a placeholder or the
+  local throwaway. Everything else keeps its first 10 characters, which
+  was enough to recognise every fixture above. The same text in a pull
+  request's commit and in its squash on `main` is counted, not repeated.
+- **It exits 1 when there is any candidate,** so it can't be read as a
+  pass by accident. Today's 12 make that its normal answer, and the list
+  above is what to compare a later run with.
+- **Needs** `git`, `gh` logged in, and an `awk` with `{n,}` intervals
+  (GNU awk on this machine).
+
 ---
 
 ## 13. Open items after setup
