@@ -54,7 +54,7 @@ frontend/
     components/      the shared pieces of design-brief.md §5
     pages/           one file per screen
     lib/             no React: auth, API calls, dates, and every message's words
-deploy/              scripts: check-db-url.sh, smoke-test.sh
+deploy/              scripts: check-db-url.sh, smoke-test.sh, scan-history.sh
   browser-check/     the screens driven in a real browser (by hand)
   email/             the auth email templates; the dashboard holds the live copy
 docs/                the documents above
@@ -85,6 +85,7 @@ make db-down        # stop it (data kept); db-reset also deletes the data
 make image          # build the production image locally (docker-run also runs it)
 make deploy         # fallback: deploy the latest main from the laptop (CI deploys every merge)
 sh deploy/smoke-test.sh <url>   # routing, caching and headers of a running server (CI runs it on the image)
+sh deploy/scan-history.sh       # everything GitHub serves, pull requests' commits included, searched for secrets (masked)
 make browser-check  # the screens in a real browser at phone width, plus the real passes (onboarding, day, graph, cycle, stats, settings) and a real deletion of a throwaway account; needs `make docker-run` running
 sh deploy/browser-check/run.sh "" onboarding.mjs  # one script only, without the real pass
 gh workflow run keepalive.yml --ref main   # run the Supabase keepalive by hand (it runs 4× a day by itself)
