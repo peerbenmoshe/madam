@@ -481,6 +481,88 @@ try {
     sent({ ...asItCame, secretion_category: null, disturbances: ["alcohol", "poor_sleep", "illness"] }, [])), q(lastPut().body));
   check("…and the disturbances in fam-rules §7's order, wherever she tapped", same(lastPut().body.entry.disturbances, ["alcohol", "poor_sleep", "illness"]), q(lastPut().body.entry.disturbances));
 
+  // ---- the form's pieces, where she uses them (Slice 10) ----
+  // Until Slice 10 these were checked on the /design gallery. Each now runs
+  // on this screen, on a day of its own, and nothing here is saved.
+  {
+    const quietDay = await deviceDay(-30);
+    await goto(`/day/${quietDay}`);
+    const BERRY = "rgb(160, 24, 90)";
+    const radio = (text) => `[...document.querySelectorAll('fieldset input[type="radio"]')].find((i) => i.closest("label").textContent.trim() === ${q(text)})`;
+    const space = async () => {
+      await S("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " });
+      await S("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+      await sleep(100);
+    };
+
+    // Bleeding: one answer, never none.
+    await choose("Spotting");
+    await choose("Bleeding");
+    check("Bleeding allows one answer", same(await chosen(), ["Bleeding"]), q(await chosen()));
+    await choose("Bleeding");
+    check("…and can't be cleared: tapping the chosen answer keeps it", same(await chosen(), ["Bleeding"]) && (await js(`${radio("Bleeding")}.checked`)) === true, q(await chosen()));
+    await choose("None");
+
+    // Secretion: an answer that can be cleared, by the keyboard too.
+    await choose("Sticky");
+    await js(`${radio("Sticky")}.focus()`);
+    await space();
+    check("the space bar clears the chosen secretion", same(await chosen(), ["None"]), q(await chosen()));
+    await space();
+    check("…and chooses it again", same(await chosen(), ["None", "Sticky"]), q(await chosen()));
+    check("a screen reader is told secretion can be cleared", await js(`(() => { const f = ${radio("Sticky")}.closest("fieldset");
+      return document.getElementById(f.getAttribute("aria-describedby"))?.textContent.includes("again to clear it") === true; })()`));
+    await choose("Sticky");
+
+    // The cycle-start switch, by its words.
+    await js(`[...document.querySelectorAll("label")].find((l) => l.textContent.trim() === "Cycle starts on this day").click()`);
+    check("tapping the switch's words flips it", (await switchOn()) === true);
+    await flip();
+
+    // The temperature box: big, decimal, kept exactly as typed.
+    const tempLook = await js(`(() => { const i = ${temperatureInput}; return [getComputedStyle(i).fontSize, i.inputMode, i.parentElement.getBoundingClientRect().height]; })()`);
+    check("the temperature is 40px and asks for the decimal keyboard", tempLook[0] === "40px" && tempLook[1] === "decimal", q(tempLook));
+    check("…and its row is tall enough to tap", tempLook[2] >= 44, String(tempLook[2]));
+    await type("Temperature", "36,62");
+    check("a comma is kept as typed", (await fieldValue("Temperature")) === "36,62", String(await fieldValue("Temperature")));
+    check("focus turns the underline berry", (await js(`getComputedStyle(${temperatureInput}.parentElement).borderBottomColor`)) === BERRY, await js(`getComputedStyle(${temperatureInput}.parentElement).borderBottomColor`));
+    await type("Temperature", "");
+
+    // The notes box.
+    const notesBox = await js(`(() => { const t = document.querySelector("textarea"); return [t.getBoundingClientRect().height, getComputedStyle(t).fontSize]; })()`);
+    check("the notes box is at least 72px tall, with 16px text", notesBox[0] >= 72 && notesBox[1] === "16px", notesBox.join(", "));
+
+    // Show all fields: its summary, its chevron, the keyboard, and what is
+    // typed inside kept while it is closed.
+    const summary = `${details}.querySelector("summary")`;
+    check("Show all fields is at least 48px tall", (await js(`${summary}.getBoundingClientRect().height`)) >= 48, String(await js(`${summary}.getBoundingClientRect().height`)));
+    await toggleMore();
+    await sleep(100);
+    // Tailwind 4's rotate-180 sets CSS's own rotate property, not transform.
+    check("…open, its chevron has turned half a circle", (await js(`getComputedStyle(${summary}.querySelector("svg")).rotate`)) === "180deg", await js(`getComputedStyle(${summary}.querySelector("svg")).rotate`));
+
+    // Cervix: one heading over two rows, each row named for a screen reader.
+    const legendOf = (text) => js(`${radio(text)}.closest("fieldset").querySelector("legend").textContent`);
+    check("the cervix rows are named Firmness and Position", (await legendOf("Firm")) === "Firmness" && (await legendOf("High, open")) === "Position", `${await legendOf("Firm")} / ${await legendOf("High, open")}`);
+    check("…inside one fieldset named Cervix", (await js(`${radio("Firm")}.closest("fieldset").parentElement.closest("fieldset").querySelector("legend").textContent`)) === "Cervix");
+    check("…and only Cervix is shown: the row names are heard, not seen", await js(`(() => { const r = ${radio("Firm")}.closest("fieldset").querySelector("legend").getBoundingClientRect(); return r.width <= 1 && r.height <= 1; })()`));
+    await choose("Firm");
+    await choose("High, open");
+    await choose("Low, closed");
+    check("each cervix row has its own answer", same(await chosen(), ["None", "Firm", "Low, closed"]), q(await chosen()));
+    await choose("Firm");
+    check("…and clearing one leaves the other", same(await chosen(), ["None", "Low, closed"]), q(await chosen()));
+    await choose("Low, closed");
+
+    await type("Secretion description", "kept");
+    await js(`${summary}.focus()`);
+    await S("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await S("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await sleep(250);
+    check("Enter on Show all fields closes it", (await moreState()) === "closed: Show all fields", await moreState());
+    check("…and what was typed inside is still there", (await fieldValue("Secretion description")) === "kept", String(await fieldValue("Secretion description")));
+  }
+
   // ---- Show all fields (design-brief §6.3, part 8) ----
   const twoDaysAgo = await deviceDay(-2);
   await goto(`/day/${twoDaysAgo}`);
@@ -528,6 +610,12 @@ try {
   // ---- Delete (design-brief §6.3, part 9) ----
   await goto(`/day/${twoDaysAgo}`);
   check("the saved extras come back, with the section open", (await moreState()) === "open: Hide extra fields" && same(await chosen(), extras), `${await moreState()} ${q(await chosen())}`);
+  // Delete entry: red words, no underline, a tap area of 44px. The danger
+  // colour as the page's own CSS gives it, read from a probe.
+  const dangerLook = await js(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Delete entry"), s = getComputedStyle(b);
+    const p = document.createElement("p"); p.className = "text-danger"; document.body.append(p); const red = getComputedStyle(p).color; p.remove();
+    return [s.color === red, s.textDecorationLine, s.fontWeight, Math.round(b.getBoundingClientRect().height)]; })()`);
+  check("Delete entry is bold danger red, with no underline, 44px tall", dangerLook[0] === true && dangerLook[1] === "none" && Number(dangerLook[2]) >= 700 && dangerLook[3] >= 44, q(dangerLook));
   const deletesBefore = deletes().length;
   await click("Delete entry");
   check("Delete asks first, in Save's place, with the date as dd/mm/yyyy", (await has(`Delete the entry for ${ddmmyyyy(twoDaysAgo)}? This can't be undone.`)) && !(await hasButton("Save entry")) && (await hasButton("Keep it")), await bodyText());

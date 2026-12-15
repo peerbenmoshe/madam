@@ -236,6 +236,13 @@ try {
   check("…no undo and no Earlier with one period", !(await has("Undo this change")) && !(await has("Earlier")));
   check("…and Change measurement time", await hasButton("Change measurement time"));
   check("°C is chosen", (await unitChecked()) === "°C", String(await unitChecked()));
+  // The segmented control (until Slice 10 checked on /design's gallery).
+  const UNIT = `document.querySelector('[role="radiogroup"][aria-label="Temperature unit"]')`;
+  const hug = await js(`[${UNIT}.getBoundingClientRect().width, ${UNIT}.parentElement.getBoundingClientRect().width]`);
+  check("the unit's segmented control hugs its segments", hug[0] < hug[1] * 0.6, `track ${hug[0]}px in a ${hug[1]}px row`);
+  check("…and a tap 3px above a segment still hits it", await js(`(() => { const l = [...${UNIT}.querySelectorAll("label")].find((l) => l.textContent === "°F");
+    l.scrollIntoView({ block: "center" }); const r = l.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top - 3)?.closest("label") === l; })()`));
   check("Account: Signed in as her address, and Log out", (await js(`document.querySelector('section[aria-labelledby="settings-account"]').innerText.split(/\\n+/).join("|")`)) === "Account|Signed in as|someone@example.com|Log out|Delete account|Deleting your account erases every entry and cycle. It can't be undone." && (await hasButton("Log out")), await bodyText());
   await screen("p-settings");
 
@@ -262,8 +269,19 @@ try {
   const before = sent.length;
   await click("Save change");
   check("Save with nothing chosen: both are asked for, nothing is sent", (await has("Pick a time.")) && (await has("Pick a date.")) && sent.length === before, await bodyText());
+  // The time box (until Slice 10 checked on /design's gallery): its own
+  // 24-hour text, with the native input invisible on top.
+  const timeBoxText = () => js(`document.querySelector('input[type="time"]').closest("label").innerText`);
+  check("an empty time box says hh:mm, with its error under it", (await timeBoxText()).includes("hh:mm") && (await has("Pick a time.")), await timeBoxText());
+  check("a tap on the time box lands on the native input", await js(`(() => { const i = document.querySelector('input[type="time"]'); i.scrollIntoView({ block: "center" });
+    const r = i.closest("label").getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === i; })()`));
+  await pick("time", "18:45");
+  check("picking a time shows it as 24-hour text", (await timeBoxText()).includes("18:45"), await timeBoxText());
+  check("…and the error goes once a time is picked", !(await has("Pick a time.")), await bodyText());
   await pick("time", "07:00");
   check("the same time is refused under the time box", await has("That's already your measurement time."), await bodyText());
+  await pick("time", "");
+  check("clearing the time empties the box", (await timeBoxText()).includes("hh:mm"), await timeBoxText());
   await pick("date", addDays(TODAY, 1));
   check("a date after today is refused by the date box", await has(`Pick a date from 01/01/2000 to ${dmy(TODAY)}.`), await bodyText());
   const LAST = addDays(TODAY, -40);
@@ -313,6 +331,39 @@ try {
   await waitFor(`document.querySelector('[role="status"]')?.textContent === "Change undone"`, "the toast");
   check("Undo it: DELETE of the change's first day, and the toast", sentOf("DELETE", `/api/measurement-times/${addDays(LAST, 1)}`).length === 1 && (await toast()) === "Change undone");
   check("…and only onboarding's time is left", (await timeGroup()) === "Measurement time | 07:00 | Readings taken earlier or later are adjusted to this time. | Change measurement time", await timeGroup());
+
+  // ---- the toast (until Slice 10 checked on /design's gallery) ----
+  // A change saved, then undone about a second later: the second toast
+  // arrives while the first would still show.
+  await waitFor(`!document.querySelector('[role="status"]')`, "the undo's toast to leave", 4000);
+  check("no toast until something is done", (await toast()) === null);
+  await click("Change measurement time");
+  await pick("time", "07:15");
+  await pick("date", LAST);
+  await click("Save change");
+  await waitFor(`document.querySelector('[role="status"]')?.textContent === "Measurement time changed"`, "the toast");
+  const firstShown = Date.now();
+  check("a toast says what was done", (await toast()) === "Measurement time changed", String(await toast()));
+  await sleep(300); // past its 0.2 s rise, so the measurements are of it at rest
+  const toastBox = await js(`(() => { const r = document.querySelector('[role="status"]').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(innerHeight - r.bottom), innerWidth]; })()`);
+  check("…centred, 96px above the bottom of the screen", Math.abs(toastBox[0] - toastBox[2] / 2) <= 1 && toastBox[1] === 96, toastBox.join(", "));
+  // A tap lands on whatever is under it (design-brief.md §5).
+  const underToast = await js(`(() => { const r = document.querySelector('[role="status"]').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el ? (el.closest('[role="status"]') ? "the toast" : el.tagName.toLowerCase()) : "nothing"; })()`);
+  check("…and a tap on it goes to what is under it", underToast !== "the toast" && underToast !== "nothing", underToast);
+  await screen("p-toast");
+  await sleep(Math.max(0, 1000 - (Date.now() - firstShown)));
+  await click("Undo this change");
+  await click("Undo it");
+  await waitFor(`document.querySelector('[role="status"]')?.textContent === "Change undone"`, "the second toast");
+  const secondShown = Date.now();
+  await sleep(1500);
+  check("a second toast replaces the first, and is still there 1.5 seconds later",
+    (await toast()) === "Change undone" && secondShown - firstShown < 2200 && Date.now() - firstShown > 2200,
+    `${secondShown - firstShown} ms after the first; ${Date.now() - firstShown} ms in all`);
+  await waitFor(`!document.querySelector('[role="status"]')`, "the second toast to leave", 3000);
+  const lasted = Date.now() - secondShown;
+  check("…gone by itself after about 2.2 seconds of its own", lasted >= 2000 && lasted <= 2900, `${lasted} ms`);
+  check("…and the change is undone again", (await timeGroup()).startsWith("Measurement time | 07:00 | Readings taken"), await timeGroup());
 
   // ---- a change that starts tomorrow, and three periods ----
   rows = [{ from: null, time: "07:00" }, { from: addDays(TODAY, 1), time: "06:30" }];

@@ -396,6 +396,13 @@ try {
   check("a tap elsewhere closes it", !(await legendOpen()));
   await pressIcon("What the marks mean");
   check("no raw readings yet", (await js(`document.querySelectorAll("[data-ghost]").length`)) === 0);
+  // A switch that has nothing to say: unlike the day screen's, no frame and
+  // no message's place (until Slice 10 checked on /design's gallery).
+  const rawSwitch = await js(`(() => { const i = [...document.querySelectorAll('input[role="switch"]')].find((i) => i.closest("label")?.textContent.trim() === "Show raw readings")
+    ?? [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === "Show raw readings")?.control;
+    const box = i.parentElement.parentElement;
+    return { live: box.querySelector("[aria-live]") !== null, describedBy: i.getAttribute("aria-describedby"), background: getComputedStyle(box).backgroundColor }; })()`);
+  check("the legend's switch has no message's place and no frame", !rawSwitch.live && rawSwitch.describedBy === null && rawSwitch.background !== "rgb(255, 234, 243)", q(rawSwitch));
   await js(`[...document.querySelectorAll("label")].find((l) => l.textContent.trim() === "Show raw readings").click()`);
   await sleep(150);
   check("the switch shows yesterday's raw reading, 45 minutes late", JSON.stringify(await js(`[...document.querySelectorAll("[data-ghost]")].map((g) => g.dataset.ghost)`)) === JSON.stringify([addDays(TODAY, -1)]));
