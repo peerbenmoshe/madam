@@ -100,6 +100,10 @@ _Amended in the Slice 9 plan (13 December 2026): Slice 9 is planned as
 fourteen PRs, one of them a spike that is never merged, with one migration,
 and gets acceptance criteria (below)._
 
+_Amended in the Slice 10 plan (15 December 2026): Slice 10 is planned as
+eleven PRs, and `v1.0.0` waits until the first user relies on the app
+(below)._
+
 `docs/spec-v1.md` says what the app does. `docs/fam-rules.md` says how each rule
 computes. This file says what to build next.
 
@@ -1217,6 +1221,27 @@ Scan the Git history for secrets. Remove the `/design` component gallery
 checking components on a phone). Confirm every `.sql` query filters by `user_id`.
 Confirm every table has an RLS policy and `FORCE` set. Write the portfolio README
 with screenshots and the live URL. Add the `LICENSE` (MIT). Then tag `v1.0.0`.
+
+*Planned (15 December 2026), approved by Pe'er.* What the lines above
+didn't say:
+- **The history scan is our own search,** of a mirror with every pull
+  request's commits, which GitHub keeps after a squash merge. It is
+  committed so it can run again before sign-up opens.
+- **The browser checks leave `/design` first,** then the page goes: the
+  staged scripts open an unknown `/api/` path to set their session, the
+  gallery's checks move to the screens that use each component, and
+  `chart.mjs` measures the real screens over a staged server.
+- **The `user_id` filter gets a lasting test,** with no database, beside
+  `TestSchemaChecklist`, which already covers RLS and `FORCE`.
+- **`v1.0.0` waits until she relies on the app** (`tech-stack.md` §12).
+  She doesn't yet, and she uses an iPhone, so the iPhone checks come
+  before the tag. Everything else in this slice can be done without it.
+- **The CLAUDE.md trim is its own PR, last.**
+- **Claude merges** the plan, the scan, the test, the licence and the
+  record, and stops for Pe'er before the rest.
+
+The decisions and the order of the eleven PRs are in `tech-stack.md` §12.
+No new dependency.
 
 ---
 
