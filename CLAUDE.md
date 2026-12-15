@@ -143,7 +143,8 @@ hand-edit generated code.
   that reads or writes a table holding user data filters by `user_id`** — no
   exceptions (on `users`, the user id is `id`). The only queries that touch no
   table are the health check's `SELECT 1`, `SetUserID` and `CurrentRole`
-  (`internal/db/queries/session.sql`).
+  (`internal/db/queries/session.sql`). `TestEveryQueryFiltersByUser`
+  reads the query files and fails a query without its filter.
 - **Migrations:** numbered goose files. Once merged, a migration is immutable;
   fix forward with a new one. Nobody edits schema in the Supabase dashboard.
 - **Tests:** for anything in `internal/fam`, write the test from

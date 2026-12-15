@@ -48,6 +48,9 @@ undo; §8.8 says what account deletion does with a token still held
 elsewhere. Units and deletion need no migration: `madam_app` already holds
 `UPDATE` and `DELETE` on `users`._
 
+_Amended in Slice 10 (15 December 2026): §9 records every query read, and
+the test that keeps each one filtered by its user. No migration._
+
 ---
 
 ## 1. Principles
@@ -925,6 +928,49 @@ equality carries it to `WITH CHECK`. `TestBothListsNameTheSameTables` makes
 hold anything on `entries`, as after `00003`.
 
 **In production** since 15 November 2026 (`make migrate-prod`).
+
+### As built in Slice 10: every query read, and a test
+
+The review pass (`build-order.md` §4 Slice 10) read all 24 named queries
+in `backend/internal/db/queries/` on 15 December 2026. 21 touch a table
+holding user data, and each one filters by its user:
+
+| File | Queries | Filter |
+|---|---|---|
+| `users.sql` | `CreateUser`, `EnsureUser` | writes `id` from `sqlc.arg(id)` |
+| | `GetUser`, `CompleteOnboarding`, `DeleteUser`, `SetTemperatureUnit`, `LockUser` | `WHERE id = sqlc.arg(id)` |
+| `entries.sql` | `UpsertEntry` | writes `user_id`; its `ON CONFLICT (user_id, entry_date)` can only meet the same user's row |
+| | `GetEntry`, `DeleteEntry`, `GetMostRecentEarlierEntry`, `GetFirstEntryDate`, `ListEntriesInRange` | `WHERE user_id = sqlc.arg(user_id)` |
+| `cycle_starts.sql` | `CreateCycleStart`, `EnsureCycleStart` | write `user_id` |
+| | `ListCycleStarts`, `DeleteCycleStart` | `WHERE user_id = sqlc.arg(user_id)` |
+| `measurement_time_periods.sql` | `CreateFirstMeasurementTime`, `AddMeasurementTime` | write `user_id` |
+| | `ListMeasurementTimePeriods` | `WHERE user_id = sqlc.arg(user_id)` |
+| | `DeleteLatestMeasurementTime` | both references: `this.user_id` and, inside `NOT EXISTS`, `later.user_id` |
+
+The other three touch no table: `Ping` (`health.sql`), `SetUserID` and
+`CurrentRole` (`session.sql`), as `CLAUDE.md` says.
+
+**`TestEveryQueryFiltersByUser`** (`internal/db/query_filter_test.go`)
+keeps this true with no database:
+- **Which tables:** every table `tableGrants` lets the application role
+  use, so the chain runs from the catalog (`TestSchemaChecklist`) to the
+  query files.
+- **How it reads:** comments are removed first. Every mention of a user
+  table must follow `FROM`, `JOIN`, `UPDATE` or `INTO`. A table named twice
+  in one query must be aliased each time. Each reference needs its own
+  `column = sqlc.arg(column)`, and an `INSERT` must write the column.
+- **Proof it can fail:** `TestFilterProblemsCatchesEachMistake` has 20
+  cases, the Slice 5 delete among them. Two mutations of the real files
+  each failed it, naming the query and the filter: `DeleteCycleStart`
+  without its filter, and `DeleteLatestMeasurementTime` without the inner
+  `later.user_id` alone.
+- **Its limit:** it reads text. A filter made useless by an `OR` beside
+  it would pass. Behaviour is proved by the isolation tests (AC-16), the
+  caller's own rows included.
+
+**RLS and `FORCE`:** `TestSchemaChecklist` passed against the local
+container and against madam-dev (`make test-integration DB=dev`, 15
+December 2026), with the rest of the suite.
 
 ---
 
