@@ -50,6 +50,21 @@ need a browser, and a server with a real Supabase project behind it.
 Each check prints `PASS` or `FAIL`, and each script ends with `ALL CHECKS
 PASSED` or a count. Screenshots land in `deploy/browser-check/screenshots/`.
 
+## Screenshots: which are kept
+
+`.gitignore` leaves the whole folder out, because every run redraws them.
+A kept one is added by name with `git add -f`, never with `git add -A`.
+The repository is public, so what a picture shows is what decides:
+
+| Prefix | Made by | Kept? |
+|---|---|---|
+| `p-` | the staged scripts, over made-up data | **Yes**, the ones a change is about |
+| `x-` | `auth-first-use.mjs`, staged, with made-up addresses | Yes, as `p-` |
+| `r-` | the real passes | **Never.** They show the test account's address. `deploy/scan-history.sh` checks that none was ever committed |
+
+Anything else in the folder (the graph-rows spike left `rows-*`) is a
+leftover. It was never committed, and can be deleted.
+
 To see a check fail on purpose, point the staged ones at a server that has
 the bug. The stranded-tab check was first run against production while
 production still had it:
@@ -65,6 +80,14 @@ account for every run, an email, a server error on demand. So the scripts
 **stage** them. Chrome's debugging protocol lets a script pause a request
 the page makes and answer it itself, put a session into the page's storage,
 and set the page's clock and time zone.
+
+The made-up session goes into `localStorage` before the app first starts,
+from a page of the app's origin that runs none of its code:
+`/api/not-a-route`, which the router answers with a JSON 404, a rule that
+`router_test.go` and the smoke test keep. Each staged script names it
+`DOORWAY`. Until Slice 10 that page was the `/design` gallery. Measured
+then: Chrome gives the 404 page its own `localStorage`, and it breaks no
+CSP rule.
 
 `onboarding.mjs` is staged throughout. Its signed-in person is a made-up
 session, and it answers `GET /api/me` and `POST /api/onboarding` itself. So

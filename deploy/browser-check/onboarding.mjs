@@ -21,6 +21,11 @@ import { join } from "node:path";
 
 const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const BASE = process.argv[3] ?? "http://localhost:8080";
+// A page of the app's origin that runs none of its code: an unknown /api/
+// path, which the router answers with a JSON 404 (router_test.go and the
+// smoke test keep it so). The made-up session goes into its localStorage
+// before the app first starts (README.md, "Staged, and real").
+const DOORWAY = "/api/not-a-route";
 const OUT = process.argv[2];
 const PORT = 9333;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -176,7 +181,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 try {
   // ---- a signed-in person who hasn't onboarded sees only onboarding ----
-  await goto("/design");
+  await goto(DOORWAY);
   await js(`localStorage.setItem("madam.auth", ${q(JSON.stringify(fakeSession))})`);
   await goto("/");
   check("not onboarded: the onboarding screen, at /", (await h1()) === "Set up your chart" && (await path()) === "/", `${await path()} ${await h1()}`);

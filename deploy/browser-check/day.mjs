@@ -24,6 +24,11 @@ import { join } from "node:path";
 
 const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const BASE = process.argv[3] ?? "http://localhost:8080";
+// A page of the app's origin that runs none of its code: an unknown /api/
+// path, which the router answers with a JSON 404 (router_test.go and the
+// smoke test keep it so). The made-up session goes into its localStorage
+// before the app first starts (README.md, "Staged, and real").
+const DOORWAY = "/api/not-a-route";
 const OUT = process.argv[2];
 const PORT = 9333;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -318,7 +323,7 @@ const focusOnChosenBleeding = () => js(`(() => { const e = document.activeElemen
   return r.top >= 0 && r.bottom <= bar.top ? "Bleeding: " + e.closest("label").textContent : "out of sight: " + Math.round(r.top) + ".." + Math.round(r.bottom) + " bar at " + Math.round(bar.top); })()`);
 
 try {
-  await goto("/design");
+  await goto(DOORWAY);
   await js(`localStorage.setItem("madam.auth", ${q(JSON.stringify(fakeSession))})`);
   const today = await deviceDay(0), yesterday = await deviceDay(-1), tomorrow = await deviceDay(1);
 
@@ -415,7 +420,7 @@ try {
   await sleep(400);
   // Opened from the graph, the save went back to it: Back now leaves the
   // graph for the page before it, and never returns to the saved day.
-  check("the browser's Back doesn't return to the saved day", (await path()) === "/design", await path());
+  check("the browser's Back doesn't return to the saved day", (await path()) === DOORWAY, await path());
 
   // ---- AC-13: no temperature is asked about ----
   await goto(`/day/${yesterday}`);
