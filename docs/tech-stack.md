@@ -60,6 +60,8 @@ _Amended in the Slice 8 plan (13 December 2026):_ _§3 adds the statistics to `G
 
 _Amended in the Slice 9 plan (13 December 2026):_ _§3 decides the settings routes: the unit as `PATCH /api/me`, the measurement-time history, change and undo, the lock that keeps two changes in order, and the day's `unit`; §4 decides account deletion's handler, the check that stops a deleted account's token from creating it again, and the secret key; §8 decides the Settings screen, the day screen in °F, the checks with a throwaway account, and the order of fourteen PRs._
 
+_Amended in the Slice 10 plan (15 December 2026):_ _§12 decides the review pass: how the history is scanned for secrets and what counts as a finding, how the browser checks leave `/design`, a lasting test for the `user_id` filter, the README and the licence, what `v1.0.0` waits for, the CLAUDE.md trim, and the order of the PRs._
+
 This document records **what** was chosen and **why**, including the options that
 were rejected and the honest trade-offs accepted. It is the source of truth for
 stack questions; `project-brief.md` only summarises it.
@@ -4570,6 +4572,168 @@ the same reason: everything committed is public, permanently.
 The review pass before v1 (`build-order.md` Slice 10) stays, as a final sweep
 rather than a gate: scan history for secrets, confirm every query filters by user,
 confirm RLS policies exist on every table, check the README.
+
+### Decided in the Slice 10 plan (15 December 2026): the review pass
+
+Approved by Pe'er. The sweep's list is `build-order.md` §4 Slice 10; this
+says how each item is done, and why.
+
+**Scanning the history for secrets: our own search, not a scanner.**
+- *What it reads:* a `git clone --mirror` of GitHub's repository, made in
+  a scratch folder. A mirror has every ref GitHub serves, and that is more
+  than a clone's: besides `main` and the four `spike/*` branches, GitHub
+  keeps **`refs/pull/N/head` for every pull request** (132 on 14 December
+  2026). Squash merging means each one holds commits that `main` never
+  had, and deleting the branch doesn't delete them. Also every PR's
+  description and comments, read with `gh`, which are just as public.
+- *What it looks for:* our own formats. `sb_secret_`; `whsec_` (the hook's
+  signing secret); a `postgres://` or `postgresql://` URL with a password
+  before its `@`; JWTs (`eyJ`); `PRIVATE KEY` blocks and `"private_key"`
+  (a Google service-account file); `AIza` (a Google API key); GitHub
+  tokens (`ghp_`, `gho_`, `github_pat_`); any `r-*.png` ever committed;
+  and personal email addresses.
+- *Committed* as `deploy/scan-history.sh`, so it runs again before
+  sign-up opens beyond the invite code (`build-order.md` §5).
+- *Alongside:* GitHub's own secret scanning, enabled since setup, which
+  covers the full history for its partners' formats. It had **no alerts**
+  on 14 December 2026.
+- *Rejected:* **gitleaks** (around 150 rules, so it finds formats we
+  didn't think of; but it is third-party code run over the repository, a
+  new dependency even through its Docker image). **trufflehog** checks
+  whether a found key still works by **sending it to the provider**, which
+  is the one thing a scan must never do.
+
+**What counts as a finding.**
+- *A credential* (a key, a password, a signing secret, a live token):
+  rotate it first, as above. Rewriting history can't do much here anyway,
+  because the `refs/pull/*` copies can't be deleted by us, only by
+  GitHub's support.
+- *Personal data* (the first user's name or relationship, Pe'er's
+  personal address, the test account's address, real readings): removed
+  going forward. Whether to also rewrite history is Pe'er's call.
+- *Not findings, and recorded as looked at:* `sb_publishable_` keys
+  (served to every visitor by `/api/config`), project refs and the Cloud
+  Run URL (public by design), the local container's throwaway password,
+  and the made-up sessions in the browser checks.
+- *The invite code* has no format to search for, and only Pe'er knows
+  it, so only he can search for it.
+
+**Leaving `/design`: three uses, three answers.**
+- *A doorway* (onboarding, day, graph, cycle, stats and settings, and
+  `auth-first-use.mjs`'s second tab). They open `/design` only to have a
+  page of the app's origin that runs no app code, so they can put a
+  made-up session into `localStorage` before the app starts. They will
+  open **an unknown `/api/` path** instead: same origin, no app code, and
+  a JSON 404 that `router_test.go` and the smoke test already keep that
+  way. *Assumed, and measured first:* Chrome gives a 404 page its own
+  `localStorage`. *Rejected:* CDP's `DOMStorage.setDOMStorageItem` before
+  the origin has a page (unmeasured); `Page.addScriptToEvaluateOnNewDocument`
+  (it puts the session back after every Log out); the log-in page
+  (auth-js is running there and could touch the session at the same
+  moment).
+- *The gallery's checks* in `auth-screens.mjs` (61 `check(` calls in the
+  source, some inside loops). Each one is listed in the PR as already
+  done on a real screen, moved to the script of the screen that uses the
+  component, or dropped because no screen can reach that state, with the
+  reason.
+- *`chart.mjs`* (67 `check(` calls in the source): the alignment, the
+  colour audit, Cycle view's widths and the bars. It becomes **staged**,
+  like `graph.mjs`: it answers `/api/me`, `/api/days` and `/api/cycles`
+  itself with the same made-up days, moved from `DesignPage.tsx` into the
+  script, and measures the real home graph, Cycle view and Cycles screen.
+  *Rejected:* adding the measurements to `graph.mjs`, `cycle.mjs` and
+  `stats.mjs` (already long, and about behaviour, not geometry); a test
+  library with a fake DOM (it lays nothing out, and it's a dependency); a
+  test-only image that keeps the page (the checks must see the image that
+  ships, with its CSP).
+- The gallery's own `p-*` screenshots are pictures of a page that will
+  no longer exist, so they leave the repository with it.
+
+**The `user_id` filter: a one-time read, and a lasting test.**
+- *RLS and `FORCE`* are already a test: `TestSchemaChecklist` reads the
+  catalog on every PR. It is also run against madam-dev (`make
+  test-integration DB=dev`). On production, `make migrate-prod` shows
+  goose's status before it asks anything; Pe'er cancels at the question.
+  That shows the same migrations, and nothing pending, without reading a
+  row.
+- *The queries* (24 `-- name:` entries in six files on 14 December 2026)
+  are read once, and each one's filter is recorded in `data-model.md`.
+- *A test with no database* then keeps it true: comments stripped, every
+  statement that names a table holding user data must filter by
+  `user_id` (by `id` on `users`; for an `INSERT`, write it). `Ping`,
+  `SetUserID` and `CurrentRole` touch no table. It would have failed for
+  the `DeleteCycleStart` bug of Slice 5. A quick scan of the files for
+  this plan was fooled by semicolons inside comments, which is why a
+  one-time read isn't enough.
+- *Considered:* recording which named queries run during the isolation
+  tests (sqlc puts `-- name:` into each query's text) and failing if any
+  never ran as the wrong user. A stronger proof, at the cost of a wrapper
+  around the database connection. Not now.
+
+**The README and the licence.**
+- *The README* says what Madam is; that it is **invite-only, built for
+  one person, and holds health data**, so the live link shows the log-in
+  screen and sign-up needs a code; that it draws the chart and doesn't
+  say which days are fertile (`spec-v1.md` §14), and isn't a medical
+  device. Then how her data is protected, how it was built (these
+  documents, `fam-rules.md`'s vectors, the browser checks, the build
+  log), how to run it (with your own Supabase project), and the licence.
+  It has no "built with" line.
+- *The live URL is in it.* It is already public in
+  `deploy/browser-check/README.md`, and two instances at most and the
+  spend cap (§7) limit what a bot can cost.
+- *Its screenshots* are `p-*` files only (made-up data), linked where
+  they already are, each looked at before it is used. Never `r-*`.
+- *The licence* is **MIT**, for the code and the documents. The font,
+  Atkinson Hyperlegible Next, comes from `@fontsource-variable` with its
+  own SIL Open Font License 1.1; no font file is committed, and the
+  README names it.
+
+**What `v1.0.0` waits for.** §12 already says when: "when she starts
+relying on it". On 15 December 2026 she doesn't yet, so Slice 10 can be
+done without the tag. Pe'er says when; Claude then makes an annotated tag
+on that merge and drafts the release notes from the build log. Before it:
+- *Every check on a phone that she will use.* **She uses an iPhone**, so
+  every iPhone item in `CLAUDE.md`'s verification list blocks the tag:
+  Save under the home bar, a focused box zooming, the time box, the
+  graph's swipe, sheet and Back, and whether the session survives a week
+  unused. So do Settings, °F, Cycle view and the Cycles screen on a real
+  phone.
+- *Not before it:* production's timings (measuring them means requests
+  against real accounts), and what belongs to the legal check before
+  sign-up opens (`build-order.md` §5: logs and backups after a deletion,
+  a hook that never answers, spam for others). The first month's bill is
+  due now, and is checked in this slice, but doesn't hold the tag.
+
+**The CLAUDE.md trim, in its own PR, last.** It is 597 lines, and says it
+is "short on purpose".
+- *The verification list* moves to `build-order.md` §6, which already
+  points at it.
+- *Most of "Non-obvious things that will bite you"* moves to a new
+  `docs/pitfalls.md`, grouped by area (database and RLS, Supabase, Cloud
+  Run and deploying, auth, the frontend and the checks). One file kept
+  them findable; spreading them through this document would bury them
+  in a file of over 4,600 lines.
+- *It keeps* the table of documents, the stack, the layout, the commands,
+  the conventions, how to work with Pe'er, and the few pitfalls that do
+  harm silently, one line each.
+
+**The order of the PRs.** Claude merges 1–3, 8 and 10, and stops for
+Pe'er before 4–7, 9, 11 and the tag. Each of 4–7 runs the whole `make
+browser-check`, the real passes included, and the pictures are looked at.
+1. This plan.
+2. `deploy/scan-history.sh`, and what it found.
+3. The `user_id` test, and the table of queries.
+4. The checks' doorway off `/design`, and which screenshots are kept
+   (`deploy/browser-check/README.md`).
+5. The gallery's checks onto the real screens.
+6. `chart.mjs` staged on the real screens.
+7. `/design` removed: `DesignPage.tsx`, its route, its screenshots and the
+   documents' mentions.
+8. `LICENSE`.
+9. `README.md`.
+10. The slice's record.
+11. The CLAUDE.md trim.
 
 ---
 
