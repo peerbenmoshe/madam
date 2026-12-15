@@ -176,8 +176,11 @@ Fallback: the system font stack.
   and its label flips it too.
 - **Buttons have two sizes:** 54px for a primary button alone, 48px for a
   secondary button and for a primary button beside one (the question).
-- **`/design`** shows every component with made-up values, for checking on a
-  phone. It is not linked from the app and goes in the v1 review pass.
+- **`/design`** showed every component with made-up values, for checking on a
+  phone. *Removed in Slice 10* (`tech-stack.md` §12): its checks run on the
+  screens that use each component, and the chart's over a staged server
+  (`deploy/browser-check/README.md`). The switch's disabled state, needed
+  only until Slice 5 (below), went with it.
 
 *Planned for Slice 4 (15 November 2026), each shown on `/design` before the
 day screen uses it:*

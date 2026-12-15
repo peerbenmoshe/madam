@@ -74,9 +74,9 @@ type Props = {
   // cycle fills up from the left (docs/design-brief.md §6.1).
   minColumns?: number;
   // A day whose column should take the focus once it is drawn (the popup
-  // closed on it), then onFocused. Optional: /design has no popup.
-  focusDate?: string | null;
-  onFocused?: () => void;
+  // closed on it), then onFocused.
+  focusDate: string | null;
+  onFocused: () => void;
 };
 
 // The mock's geometry (docs/design/mock.html, renderChart).
@@ -135,7 +135,7 @@ export function Chart({
   selected,
   onOpen,
   minColumns = 0,
-  focusDate = null,
+  focusDate,
   onFocused,
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -755,7 +755,7 @@ function Columns({
   selected: string | null;
   onOpen: (date: string) => void;
   focusDate: string | null;
-  onFocused?: () => void;
+  onFocused: () => void;
 }) {
   const columns = useColumns(names);
   const group = useRef<SVGGElement>(null);
@@ -772,7 +772,7 @@ function Columns({
     group.current
       ?.querySelector<SVGRectElement>(`[data-date="${focusDate}"]`)
       ?.focus();
-    onFocused?.();
+    onFocused();
   }, [drawn, focusDate, onFocused]);
   if (!columns) {
     return null;

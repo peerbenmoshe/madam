@@ -14,7 +14,6 @@ import { useToday } from "./lib/useToday.ts";
 import { useAuth } from "./lib/useAuth.ts";
 import { CyclesPage } from "./pages/CyclesPage.tsx";
 import { DayPage } from "./pages/DayPage.tsx";
-import DesignPage from "./pages/DesignPage.tsx";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage.tsx";
 import { AccountProblemPage } from "./pages/AccountProblemPage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
@@ -31,10 +30,6 @@ import { SignUpPage } from "./pages/SignUpPage.tsx";
 // (lib/router.ts) and whether anyone is signed in (lib/useAuth.ts).
 export default function App() {
   const path = usePath();
-  // The component gallery needs no account and no Supabase.
-  if (path === "/design") {
-    return <DesignPage />;
-  }
   return <Account path={path} />;
 }
 
